@@ -316,7 +316,7 @@ field. The experimental JPS implementation still needs the verification tracked
 in `issue #33 <https://github.com/JakubOliver/one_step_MAPF/issues/33>`_.
 
 Stagnation and straight corridors
---------------------------------
+---------------------------------
 
 CSP tracks each agent's best distance to its goal using the configured distance
 function. After initialization, a step that does not improve this best distance
