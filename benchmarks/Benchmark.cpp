@@ -105,9 +105,12 @@ void printHelp(std::ostream& output, const std::string& command) {
                << "Use benchmark <command> --help for command details.\n";
     } else if (command == "corridors") {
         output << "Usage: benchmark corridors [agents-per-map] [timeout-seconds]\n\n"
-               << "Runs the two-room corridor cases with BFS distances and CSP memory size 5, penalty 1.\n"
-               << "Defaults: 8 agents and 30 seconds per case; choose 2, 4 or 8 for balanced traffic.\n"
-               << "Run from the repository root. Missing or outdated fixtures are generated with python3.\n"
+               <<
+            "Runs the two-room corridor cases with BFS distances and CSP memory size 5, penalty 1.\n"
+               <<
+            "Defaults: 8 agents and 30 seconds per case; choose 2, 4 or 8 for balanced traffic.\n"
+               <<
+            "Run from the repository root. Missing or outdated fixtures are generated with python3.\n"
                << "The timeout is cooperative; results are CSV on stdout and summary on stderr.\n";
         return;
     } else if (command == "preprocessing") {
@@ -177,9 +180,9 @@ int main(int argc, char** argv) {
             "benchmarks/corridors/generated-corridor-benchmark/inputs.txt";
         const std::filesystem::path corridor_generator = "benchmarks/corridors/generate.py";
         if (corridor_benchmark && (!std::filesystem::is_regular_file(corridor_inputs) ||
-            (std::filesystem::is_regular_file(corridor_generator) &&
-             std::filesystem::last_write_time(corridor_generator) >
-                 std::filesystem::last_write_time(corridor_inputs)))) {
+                                   (std::filesystem::is_regular_file(corridor_generator) &&
+                                    std::filesystem::last_write_time(corridor_generator) >
+                                    std::filesystem::last_write_time(corridor_inputs)))) {
             std::cerr << "Generating corridor benchmark fixtures with python3\n";
             if (std::system("python3 benchmarks/corridors/generate.py") != 0) {
                 throw std::runtime_error(

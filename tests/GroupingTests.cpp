@@ -331,10 +331,10 @@ TEST(GroupingTest, OmitsBlockedEdgeWithinConnectedGroup) {
 
 TEST(CorridorTest, DetectsWallsAndMapBoundaryAndCountsWholeGroup) {
     const Map map{.type = "test", .height = 3, .width = 4, .map = {
-        {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
-        {{0, 1}, true}, {{1, 1}, true}, {{2, 1}, false}, {{3, 1}, false},
-        {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}, {{3, 2}, false}
-    }};
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{0, 1}, true}, {{1, 1}, true}, {{2, 1}, false}, {{3, 1}, false},
+                      {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}, {{3, 2}, false}
+                  }};
     EXPECT_TRUE(map.isInCorridor({1, 0}));
     EXPECT_FALSE(map.isInCorridor({2, 1}));
     EXPECT_FALSE(map.isInCorridor({0, 1}));

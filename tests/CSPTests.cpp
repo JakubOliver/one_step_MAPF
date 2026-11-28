@@ -951,9 +951,9 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
 
 TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {
     const Map map{.type = "test", .height = 1, .width = 7, .map = {
-        {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
-        {{4, 0}, false}, {{5, 0}, false}, {{6, 0}, false}
-    }};
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{4, 0}, false}, {{5, 0}, false}, {{6, 0}, false}
+                  }};
     std::vector<Agent> agents = {Agent({2, 0}, {0, 0}), Agent({3, 0}, {6, 0})};
     for (auto& agent : agents) {
         for (int i = 0; i < 12; ++i) {
@@ -978,9 +978,9 @@ TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {
 
 TEST_F(CSPTest, VerticalCorridorUsesUpOnTieAndRejectsSwaps) {
     const Map map{.type = "test", .height = 6, .width = 1, .map = {
-        {{0, 0}, false}, {{0, 1}, false}, {{0, 2}, false},
-        {{0, 3}, false}, {{0, 4}, false}, {{0, 5}, false}
-    }};
+                      {{0, 0}, false}, {{0, 1}, false}, {{0, 2}, false},
+                      {{0, 3}, false}, {{0, 4}, false}, {{0, 5}, false}
+                  }};
     std::vector<Agent> agents = {Agent({0, 2}, {0, 0}), Agent({0, 3}, {0, 5})};
     for (auto& agent : agents) {
         for (int i = 0; i < 12; ++i) {
@@ -997,10 +997,10 @@ TEST_F(CSPTest, VerticalCorridorUsesUpOnTieAndRejectsSwaps) {
 
 TEST_F(CSPTest, CorridorDecisionClearsOutsideCorridor) {
     const Map map{.type = "test", .height = 3, .width = 3, .map = {
-        {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
-        {{0, 1}, false}, {{1, 1}, false}, {{2, 1}, false},
-        {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}
-    }};
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
+                      {{0, 1}, false}, {{1, 1}, false}, {{2, 1}, false},
+                      {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}
+                  }};
     Agent agent({1, 1}, {0, 1});
     agent.corridor_direction = CorridorDirection::Right;
     CSP csp;

@@ -227,13 +227,17 @@ std::vector<AgentType> CSP::processGroupTyped(
                 }
             }
 
-            if (corridor_direction && movesInDirection(agent.position, pos, opposite(*corridor_direction))) {
+            if (corridor_direction && movesInDirection(agent.position, pos,
+                opposite(*corridor_direction))) {
                 return;
             }
             const auto cost = candidate_cost(agent, pos, is_staying);
-            const bool forward = corridor_direction && movesInDirection(agent.position, pos, *corridor_direction);
-            const bool best_forward = corridor_direction && movesInDirection(agent.position, best_position, *corridor_direction);
-            if (!found_candidate || (forward && !best_forward) || (forward == best_forward && cost < best_cost)) {
+            const bool forward = corridor_direction && movesInDirection(agent.position, pos,
+                *corridor_direction);
+            const bool best_forward = corridor_direction && movesInDirection(agent.position,
+                best_position, *corridor_direction);
+            if (!found_candidate || (forward && !best_forward) ||
+                (forward == best_forward && cost < best_cost)) {
                 best_position = pos;
                 best_cost = cost;
                 found_candidate = true;
@@ -286,10 +290,12 @@ std::vector<AgentType> CSP::processGroupTyped(
                 }
             }
 
-            if (corridor_direction && movesInDirection(agent.position, pos, opposite(*corridor_direction))) {
+            if (corridor_direction && movesInDirection(agent.position, pos,
+                opposite(*corridor_direction))) {
                 return;
             }
-            forward_moves.push_back(corridor_direction && movesInDirection(agent.position, pos, *corridor_direction));
+            forward_moves.push_back(corridor_direction && movesInDirection(agent.position, pos,
+                *corridor_direction));
             Q_pos.push_back(
                 from_pos_to_index(pos, map.width)
             );
@@ -401,7 +407,8 @@ std::vector<AgentType> CSP::processGroupTyped(
             group_solve_interrupted = true;
             return {};
         }
-        cp_model.AddEquality(forward_objective, SolutionIntegerValue(directional_response, forward_objective));
+        cp_model.AddEquality(forward_objective,
+            SolutionIntegerValue(directional_response, forward_objective));
     }
     cp_model.Minimize(objective);
 
