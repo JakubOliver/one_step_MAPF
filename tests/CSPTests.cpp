@@ -12,6 +12,17 @@
 
 class CSPTest : public ::testing::Test {
 protected:
+    static void addPheromone(CSP& csp, const Agent& agent) {
+        if (!csp.headmap) {
+            csp.headmap.emplace();
+        }
+        csp.headmap->add(agent);
+    }
+
+    static int64_t pheromoneAt(const CSP& csp, AgentCord position) {
+        return csp.headmap ? csp.headmap->cost(position) : 0;
+    }
+
     template<typename AgentType>
     static Group<AgentType> completeGroup(const std::vector<AgentType>& agents) {
         Group<AgentType> group{.agents = agents};
@@ -230,6 +241,62 @@ TEST_F(CSPTest, SingleAgentEvaluatesOnlyValidCandidatesAndUsesFitness) {
     ASSERT_EQ(evaluated.size(), 2);
     EXPECT_EQ(evaluated[0], std::make_pair(AgentCord(0, 0), true));
     EXPECT_EQ(evaluated[1], std::make_pair(AgentCord(0, 1), false));
+}
+
+TEST(AntHeadmapTest, EvaporatesCapsAndSkipsAgentsAtGoal) {
+    AntHeadmap headmap;
+    const Agent moving({0, 0}, {1, 0});
+    const Agent at_goal({1, 0}, {1, 0});
+    headmap.add(at_goal);
+    EXPECT_EQ(headmap.cost({1, 0}), 0);
+    headmap.add(moving);
+    EXPECT_EQ(headmap.cost({0, 0}), 2);
+    headmap.evaporate();
+    EXPECT_EQ(headmap.cost({0, 0}), 1);
+    headmap.evaporate();
+    EXPECT_EQ(headmap.cost({0, 0}), 0);
+    for (int i = 0; i < 30; ++i) {
+        headmap.add(moving);
+    }
+    EXPECT_EQ(headmap.cost({0, 0}), AntHeadmap::maximum);
+}
+
+TEST_F(CSPTest, PheromoneChangesCandidateChoice) {
+    const Map map{
+        .type = "test", .height = 2, .width = 2,
+        .map = {{{0, 0}, false}, {{1, 0}, false}, {{0, 1}, false}, {{1, 1}, false}}
+    };
+    CSP csp;
+    const std::vector<Agent> agents = {{{0, 0}, {1, 1}}};
+    const auto initial = processGroup(csp, agents, map);
+    const auto preferred = initial[0].position;
+    ASSERT_NE(preferred, AgentCord(0, 0));
+    addPheromone(csp, Agent(preferred, {0, 0}));
+    const auto changed = processGroup(csp, agents, map);
+    EXPECT_NE(changed[0].position, preferred);
+    EXPECT_NE(changed[0].position, AgentCord(0, 0));
+}
+
+TEST_F(CSPTest, UpdatesPheromonesAfterCompletedStepsAndResetsBetweenRuns) {
+    const Map map{
+        .type = "test", .height = 1, .width = 4,
+        .map = {{{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false}}
+    };
+    const std::vector<Scenario> scenarios = {{
+        .startX = 0, .startY = 0, .goalX = 3, .goalY = 0
+    }};
+    int checks = 0;
+    CSP csp(CSP::getFitness("manhattan"), [&checks] {
+        return ++checks > 1;
+    }, Fitness::manhattanDistance, true);
+
+    const auto paths = csp.resolve(map, scenarios);
+    EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
+    EXPECT_EQ(pheromoneAt(csp, {1, 0}), 2);
+
+    checks = 1;
+    csp.resolve(map, scenarios);
+    EXPECT_EQ(pheromoneAt(csp, {1, 0}), 0);
 }
 
 TEST_F(CSPTest, AgentsAtGoalsWaitWithoutEvaluatingFitness) {
@@ -881,6 +948,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(defaults->algorithm, "PriorityPlanning");
     EXPECT_EQ(defaults->fitness, "manhattan");
     EXPECT_EQ(defaults->distance, "manhattan");
+    EXPECT_TRUE(defaults->headmap.empty());
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
     EXPECT_FALSE(defaults->prevent_immediate_return);
@@ -889,7 +957,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     const auto options = parseTestArguments({
         "MAPF", "map", "scenario", "--algorithm", "CSP", "--fitness", "log",
         "--distance", "shortest-path", "--memory-size", "5", "--memory-penalty", "3",
-        "--prevent-immediate-return", "--output", "paths.csv", "--validate"
+        "--prevent-immediate-return", "--headmap", "ants", "--output", "paths.csv", "--validate"
     });
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->map_file, "map");
@@ -897,6 +965,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(options->algorithm, "CSP");
     EXPECT_EQ(options->fitness, "log");
     EXPECT_EQ(options->distance, "shortest-path");
+    EXPECT_EQ(options->headmap, "ants");
     EXPECT_EQ(options->memory_size, 5);
     EXPECT_EQ(options->memory_penalty, 3);
     EXPECT_TRUE(options->prevent_immediate_return);
@@ -911,10 +980,18 @@ TEST(ArgumentsTest, RejectsMissingArgumentsAndUnavailableVisualizer) {
         {"MAPF", "map", "scenario", "--visualize"},
         false
     );
+    const auto invalid_headmap = parseTestArguments({
+        "MAPF", "map", "scenario", "--algorithm", "CSP", "--headmap", "unknown"
+    });
+    const auto wrong_algorithm = parseTestArguments({
+        "MAPF", "map", "scenario", "--headmap", "ants"
+    });
     const auto errors = testing::internal::GetCapturedStderr();
 
     EXPECT_FALSE(missing.has_value());
     EXPECT_FALSE(unavailable.has_value());
+    EXPECT_FALSE(invalid_headmap.has_value());
+    EXPECT_FALSE(wrong_algorithm.has_value());
     EXPECT_NE(errors.find("Visualization support is disabled"), std::string::npos);
 }
 
@@ -936,6 +1013,9 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
     const auto paths = util::runAlgorithm(*arguments, map, scenarios);
     ASSERT_EQ(paths.size(), 1);
     EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
+
+    arguments->headmap = "ants";
+    EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
 
     arguments->distance = "shortest-path";
     arguments->fitness = "squared";
