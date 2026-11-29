@@ -10,6 +10,7 @@
 #include <string>
 
 #include "algorithms/csp/Fitness.h"
+#include "algorithms/csp/AntHeadmap.h"
 #include "algorithms/csp/Grouping.h"
 #include "model/Agent.h"
 #include "algorithms/csp/MemoryAgent.h"
@@ -41,14 +42,16 @@ public:
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
-        CorridorDecision corridor_decision = CorridorDecision::WholeMajority
+        CorridorDecision corridor_decision = CorridorDecision::WholeMajority,
+        bool ant_headmap = false
     );
     CSP(
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
         MemoryOptions memory,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
-        CorridorDecision corridor_decision = CorridorDecision::WholeMajority
+        CorridorDecision corridor_decision = CorridorDecision::WholeMajority,
+        bool ant_headmap = false
     );
 
 private:
@@ -58,6 +61,8 @@ private:
     FitnessFunction fitness;
     Fitness::DistanceFunction distance;
     CorridorDecision corridor_decision;
+    bool ant_headmap_enabled = false;
+    std::optional<AntHeadmap> headmap;
     MemoryOptions memory{0, 0};
 
     std::vector<AgentPath> resolve_(

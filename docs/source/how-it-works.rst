@@ -350,7 +350,9 @@ For both strategies, ties use the order up, right, down, left. Existing decision
 are retained before a new decision is considered. Goal coordinates are used,
 so the selected direction does not necessarily follow a shortest path around
 obstacles. CSP first maximizes goal-directed sideways escapes, then moves in the
-selected direction, and finally minimizes the usual fitness. A sideways move
+selected direction, and finally minimizes the usual fitness, including the
+heatmap penalty when enabled. The heatmap therefore cannot override the
+directional priority or permit an opposite move. A sideways move
 qualifies when it improves the configured goal distance and is tied for the
 best distance among the agent's valid neighboring moves. Agents already at their
 goals do not qualify. Opposite moves are excluded; waiting and other sideways

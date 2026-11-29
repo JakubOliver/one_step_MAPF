@@ -14,6 +14,12 @@ std::vector<AgentPath> runAlgorithm(
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
+    if (!arguments.heatmap.empty() && arguments.heatmap != "ants") {
+        throw std::invalid_argument("Unknown heatmap: " + arguments.heatmap);
+    }
+    if (!arguments.heatmap.empty() && arguments.algorithm != "CSP") {
+        throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
+    }
     if (arguments.algorithm == "PriorityPlanning") {
         return PriorityPlanning().resolve(map, scenarios);
     }
@@ -58,7 +64,8 @@ std::vector<AgentPath> runAlgorithm(
         return interrupt_handler.wasInterrupted();
     };
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
-        return CSP(std::move(fitness), interrupted, std::move(distance), corridor_decision).resolve(map, scenarios);
+        return CSP(std::move(fitness), interrupted, std::move(distance), corridor_decision,
+            arguments.heatmap == "ants").resolve(map, scenarios);
     }
 
     return CSP(
@@ -70,7 +77,8 @@ std::vector<AgentPath> runAlgorithm(
             arguments.prevent_immediate_return
         },
         std::move(distance),
-        corridor_decision
+        corridor_decision,
+        arguments.heatmap == "ants"
     ).resolve(map, scenarios);
 }
 

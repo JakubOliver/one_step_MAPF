@@ -12,6 +12,17 @@
 
 class CSPTest : public ::testing::Test {
 protected:
+    static void addPheromone(CSP& csp, const Agent& agent) {
+        if (!csp.headmap) {
+            csp.headmap.emplace();
+        }
+        csp.headmap->add(agent);
+    }
+
+    static int64_t pheromoneAt(const CSP& csp, AgentCord position) {
+        return csp.headmap ? csp.headmap->cost(position) : 0;
+    }
+
     template<typename AgentType>
     static Group<AgentType> completeGroup(const std::vector<AgentType>& agents) {
         Group<AgentType> group{.agents = agents};
@@ -230,6 +241,62 @@ TEST_F(CSPTest, SingleAgentEvaluatesOnlyValidCandidatesAndUsesFitness) {
     ASSERT_EQ(evaluated.size(), 2);
     EXPECT_EQ(evaluated[0], std::make_pair(AgentCord(0, 0), true));
     EXPECT_EQ(evaluated[1], std::make_pair(AgentCord(0, 1), false));
+}
+
+TEST(AntHeadmapTest, EvaporatesCapsAndSkipsAgentsAtGoal) {
+    AntHeadmap headmap;
+    const Agent moving({0, 0}, {1, 0});
+    const Agent at_goal({1, 0}, {1, 0});
+    headmap.add(at_goal);
+    EXPECT_EQ(headmap.cost({1, 0}), 0);
+    headmap.add(moving);
+    EXPECT_EQ(headmap.cost({0, 0}), 2);
+    headmap.evaporate();
+    EXPECT_EQ(headmap.cost({0, 0}), 1);
+    headmap.evaporate();
+    EXPECT_EQ(headmap.cost({0, 0}), 0);
+    for (int i = 0; i < 30; ++i) {
+        headmap.add(moving);
+    }
+    EXPECT_EQ(headmap.cost({0, 0}), AntHeadmap::maximum);
+}
+
+TEST_F(CSPTest, PheromoneChangesCandidateChoice) {
+    const Map map{
+        .type = "test", .height = 2, .width = 2,
+        .map = {{{0, 0}, false}, {{1, 0}, false}, {{0, 1}, false}, {{1, 1}, false}}
+    };
+    CSP csp;
+    const std::vector<Agent> agents = {{{0, 0}, {1, 1}}};
+    const auto initial = processGroup(csp, agents, map);
+    const auto preferred = initial[0].position;
+    ASSERT_NE(preferred, AgentCord(0, 0));
+    addPheromone(csp, Agent(preferred, {0, 0}));
+    const auto changed = processGroup(csp, agents, map);
+    EXPECT_NE(changed[0].position, preferred);
+    EXPECT_NE(changed[0].position, AgentCord(0, 0));
+}
+
+TEST_F(CSPTest, UpdatesPheromonesAfterCompletedStepsAndResetsBetweenRuns) {
+    const Map map{
+        .type = "test", .height = 1, .width = 4,
+        .map = {{{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false}}
+    };
+    const std::vector<Scenario> scenarios = {{
+        .startX = 0, .startY = 0, .goalX = 3, .goalY = 0
+    }};
+    int checks = 0;
+    CSP csp(CSP::getFitness("manhattan"), [&checks] {
+        return ++checks > 1;
+    }, Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority, true);
+
+    const auto paths = csp.resolve(map, scenarios);
+    EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
+    EXPECT_EQ(pheromoneAt(csp, {1, 0}), 2);
+
+    checks = 1;
+    csp.resolve(map, scenarios);
+    EXPECT_EQ(pheromoneAt(csp, {1, 0}), 0);
 }
 
 TEST_F(CSPTest, AgentsAtGoalsWaitWithoutEvaluatingFitness) {
@@ -881,6 +948,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(defaults->algorithm, "PriorityPlanning");
     EXPECT_EQ(defaults->fitness, "manhattan");
     EXPECT_EQ(defaults->distance, "manhattan");
+    EXPECT_TRUE(defaults->heatmap.empty());
     EXPECT_EQ(defaults->agents_corridor_decision, "whole-majority");
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
@@ -890,7 +958,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     const auto options = parseTestArguments({
         "MAPF", "map", "scenario", "--algorithm", "CSP", "--fitness", "log",
         "--distance", "shortest-path", "--memory-size", "5", "--memory-penalty", "3",
-        "--prevent-immediate-return", "--agents-corridor-decision", "edge-outward",
+        "--prevent-immediate-return", "--agents-corridor-decision", "edge-outward", "--heatmap", "ants",
         "--output", "paths.csv", "--validate"
     });
     ASSERT_TRUE(options.has_value());
@@ -900,6 +968,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(options->fitness, "log");
     EXPECT_EQ(options->distance, "shortest-path");
     EXPECT_EQ(options->agents_corridor_decision, "edge-outward");
+    EXPECT_EQ(options->heatmap, "ants");
     EXPECT_EQ(options->memory_size, 5);
     EXPECT_EQ(options->memory_penalty, 3);
     EXPECT_TRUE(options->prevent_immediate_return);
@@ -914,10 +983,14 @@ TEST(ArgumentsTest, RejectsMissingArgumentsAndUnavailableVisualizer) {
         {"MAPF", "map", "scenario", "--visualize"},
         false
     );
+    const auto invalid_heatmap = parseTestArguments({"MAPF", "map", "scenario", "--algorithm", "CSP", "--heatmap", "unknown"});
+    const auto wrong_algorithm = parseTestArguments({"MAPF", "map", "scenario", "--heatmap", "ants"});
     const auto errors = testing::internal::GetCapturedStderr();
 
     EXPECT_FALSE(missing.has_value());
     EXPECT_FALSE(unavailable.has_value());
+    EXPECT_FALSE(invalid_heatmap.has_value());
+    EXPECT_FALSE(wrong_algorithm.has_value());
     EXPECT_NE(errors.find("Visualization support is disabled"), std::string::npos);
 }
 
@@ -941,6 +1014,7 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
     EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
 
     arguments->agents_corridor_decision = "edge-outward";
+    arguments->heatmap = "ants";
     EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
 
     arguments->distance = "shortest-path";
@@ -984,6 +1058,25 @@ TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {
     ASSERT_EQ(next.size(), 2);
     EXPECT_EQ(next[0].position, AgentCord(4, 0));
     EXPECT_EQ(next[1].position, AgentCord(5, 0));
+}
+
+TEST_F(CSPTest, CorridorDirectionTakesPriorityOverHeatmapPenalty) {
+    const Map map{.type = "test", .height = 1, .width = 6, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
+                      {{3, 0}, false}, {{4, 0}, false}, {{5, 0}, false}
+                  }};
+    std::vector<Agent> agents = {Agent({1, 0}, {0, 0}), Agent({2, 0}, {5, 0})};
+    agents[0].corridor_direction = CorridorDirection::Right;
+    CSP csp;
+    for (int i = 0; i < 10; ++i) {
+        addPheromone(csp, Agent({3, 0}, {5, 0}));
+    }
+
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 2);
+    EXPECT_EQ(moved[0].position, AgentCord(2, 0));
+    EXPECT_EQ(moved[1].position, AgentCord(3, 0));
 }
 
 TEST_F(CSPTest, CorridorEdgeOutwardRequiresAnOutwardEndAndBreaksTies) {
