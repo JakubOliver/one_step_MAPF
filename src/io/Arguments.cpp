@@ -27,6 +27,9 @@ std::optional<Arguments> parseArguments(
     program.add_argument("--distance")
     .default_value("manhattan")
     .help("CSP distance: manhattan, shortest-path, lazy-bfs, lazy-astar, astar or lazy-jps");
+    program.add_argument("--heatmap")
+    .default_value(std::string(""))
+    .help("CSP heatmap: ants (disabled by default)");
     program.add_argument("--memory-size")
     .default_value(0)
     .scan<'i', int>()
@@ -51,6 +54,14 @@ std::optional<Arguments> parseArguments(
     try {
         program.parse_args(argc, argv);
 
+        const auto& heatmap = program.get<std::string>("--heatmap");
+        if (!heatmap.empty() && heatmap != "ants") {
+            throw std::invalid_argument("Unknown heatmap: " + heatmap + ". Available heatmaps: ants");
+        }
+        if (!heatmap.empty() && program.get<std::string>("--algorithm") != "CSP") {
+            throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
+        }
+
         if (!visualizer_available && program.get<bool>("--visualize")) {
             throw std::runtime_error(
                 "Visualization support is disabled. Reconfigure with "
@@ -69,6 +80,7 @@ std::optional<Arguments> parseArguments(
         .algorithm = program.get<std::string>("--algorithm"),
         .fitness = program.get<std::string>("--fitness"),
         .distance = program.get<std::string>("--distance"),
+        .heatmap = program.get<std::string>("--heatmap"),
         .memory_size = program.get<int>("--memory-size"),
         .memory_penalty = program.get<int>("--memory-penalty"),
         .prevent_immediate_return = program.get<bool>("--prevent-immediate-return"),

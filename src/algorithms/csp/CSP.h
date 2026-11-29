@@ -7,9 +7,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "algorithms/csp/Fitness.h"
+#include "algorithms/csp/AntHeadmap.h"
 #include "algorithms/csp/Grouping.h"
 #include "model/Agent.h"
 #include "algorithms/csp/MemoryAgent.h"
@@ -39,13 +41,15 @@ public:
     explicit CSP(
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
-        Fitness::DistanceFunction distance = Fitness::manhattanDistance
+        Fitness::DistanceFunction distance = Fitness::manhattanDistance,
+        bool ant_headmap = false
     );
     CSP(
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
         MemoryOptions memory,
-        Fitness::DistanceFunction distance = Fitness::manhattanDistance
+        Fitness::DistanceFunction distance = Fitness::manhattanDistance,
+        bool ant_headmap = false
     );
 
 private:
@@ -55,6 +59,8 @@ private:
     FitnessFunction fitness;
     Fitness::DistanceFunction distance;
     MemoryOptions memory{0, 0};
+    bool ant_headmap_enabled = false;
+    std::optional<AntHeadmap> headmap;
 
     std::vector<AgentPath> resolve_(
         const Map& map,
