@@ -82,6 +82,12 @@ CSP options
    * - ``--full-mapf-region``
      - ``two-cycles``; ``growing-radius``
      - Select the area given to the multi-step solver.
+   * - ``--full-mapf-objective``
+     - ``goal``; ``minimize`` (also ``minimaze``)
+     - Require all goals, or minimize terminal fitness with strict improvement.
+   * - ``--full-mapf-horizon``
+     - ``0``; non-negative integer
+     - Planning steps; zero selects the goal mode's dynamic horizon or 16 for minimize.
 
 For details on fitness, distance and memory, see :doc:`approaches`. Corridor
 decisions and their interaction with the heatmap are described in

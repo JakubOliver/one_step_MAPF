@@ -362,21 +362,33 @@ threshold is reached, recomputation takes place after the sweep finishes.
   treating agents as walls. This strategy has no cell or agent count limit.
 
 Every agent in the selected area is included, even if already at its goal;
-other agents are frozen while the plan executes. All included agents' real
-goals must lie in the selected area. The CP-SAT model requires them to reach
-their goals while forbidding vertex and swap collisions. Its horizon is
-``max(32, 2 × longest distance)``: the longest distance is the greatest shortest
-path from an included agent to its goal within the selected area, ignoring other
-agents. The effective horizon and distance are printed before building the
-model. A goal unreachable even without other agents rejects the candidate.
-Growing the area can eventually include the whole connected map and repeatedly
-recreate the same oversized candidate; neither a larger area nor a longer horizon
-guarantees progress.
-It respects the immediate-return restriction when enabled. Each candidate has
+other agents are frozen while the plan executes. ``--full-mapf-objective``
+selects the terminal condition:
+
+* ``goal`` (default) requires every included agent to reach its actual goal;
+  goals must lie in the selected area. Its automatic horizon is
+  ``max(32, 2 × longest distance)``: the longest distance is the greatest shortest
+  path from an included agent to its goal within the selected area, ignoring other
+  agents. A goal unreachable even without other agents rejects the candidate.
+* ``minimize`` (``minimaze`` is accepted as an alias) minimizes the sum of
+  configured fitness values at the final positions and requires a strictly
+  lower total than at the start. An agent initially at its goal adds one extra
+  cost if it ends elsewhere. This uses the configured fitness and distance
+  without the temporary obstacle-based recalculation, with the wait flag disabled;
+  heatmap and position-memory penalties
+  are not part of this terminal objective. Goals may lie outside the region.
+  Its default horizon is 16. With random fitness, terminal candidate costs are
+  sampled once per candidate position and fixed for that local model.
+
+``--full-mapf-horizon N`` overrides the horizon for either objective; zero uses
+the automatic value. The effective horizon is printed before building the model.
+Neither objective guarantees progress: strict improvement can reject a useful
+temporary detour, and growing the area can eventually include the entire map.
+Both objectives forbid vertex and swap collisions and respect the immediate-return
+restriction when enabled. Each candidate has
 a 60-second solver limit; a complete sweep can take considerably longer.
-The model limits each agent's possible positions at each time using distances
-from its start and to its goal, and supplies individual shortest paths as
-solver hints; collision constraints still apply to the complete joint plan.
+The model limits possible positions by distance from the start; ``goal`` also
+uses distance to the goal and supplies individual shortest paths as solver hints.
 Building a large model can take additional time and memory. Solving itself is
 not immediately interruptible; interruption is checked before candidates, during
 model construction, and between executed steps. Candidate logs show region size,
