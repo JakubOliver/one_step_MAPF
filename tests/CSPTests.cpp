@@ -1009,3 +1009,56 @@ TEST_F(CSPTest, CorridorDecisionClearsOutsideCorridor) {
     EXPECT_FALSE(moved[0].corridor_direction);
     EXPECT_EQ(moved[0].position, AgentCord(0, 1));
 }
+
+TEST_F(CSPTest, CorridorDecisionPersistsWhenOnlyPartOfGroupIsInCorridor) {
+    const Map map{.type = "test", .height = 3, .width = 4, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{0, 1}, true}, {{1, 1}, true}, {{2, 1}, false}, {{3, 1}, false},
+                      {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}, {{3, 2}, false}
+                  }};
+    std::vector<Agent> agents = {Agent({1, 0}, {0, 0}), Agent({2, 1}, {3, 1})};
+    agents[0].corridor_direction = CorridorDirection::Right;
+
+    CSP csp;
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 2);
+    EXPECT_EQ(moved[0].corridor_direction, CorridorDirection::Right);
+    EXPECT_EQ(moved[1].corridor_direction, CorridorDirection::Right);
+}
+
+TEST_F(CSPTest, CorridorPrefersGoalDirectedSidewaysEscape) {
+    const Map map{.type = "test", .height = 3, .width = 4, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{0, 1}, true}, {{1, 1}, true}, {{2, 1}, false}, {{3, 1}, false},
+                      {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}, {{3, 2}, false}
+                  }};
+    std::vector<Agent> agents = {Agent({1, 0}, {0, 0}), Agent({2, 1}, {2, 2})};
+    agents[0].corridor_direction = CorridorDirection::Right;
+
+    CSP csp;
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 2);
+    EXPECT_EQ(moved[1].position, AgentCord(2, 2));
+}
+
+TEST_F(CSPTest, CorridorDecisionClearsBelowFortyFivePercent) {
+    const Map map{.type = "test", .height = 3, .width = 4, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{0, 1}, true}, {{1, 1}, true}, {{2, 1}, false}, {{3, 1}, false},
+                      {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}, {{3, 2}, false}
+                  }};
+    std::vector<Agent> agents = {
+        Agent({1, 0}, {0, 0}), Agent({2, 1}, {3, 1}), Agent({2, 2}, {3, 2})
+    };
+    agents[0].corridor_direction = CorridorDirection::Right;
+
+    CSP csp;
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 3);
+    for (const auto& agent : moved) {
+        EXPECT_FALSE(agent.corridor_direction);
+    }
+}

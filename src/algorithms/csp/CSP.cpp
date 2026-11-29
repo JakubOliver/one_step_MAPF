@@ -100,7 +100,7 @@ CorridorDirection opposite(CorridorDirection direction) {
 
 template<typename AgentType>
 std::optional<CorridorDirection> corridorDirection(const Group<AgentType>& group, const Map& map) {
-    if (!group.xInCorridor(map, 80)) {
+    if (!group.xInCorridor(map, 45)) {
         return std::nullopt;
     }
 
@@ -210,12 +210,46 @@ std::vector<AgentType> CSP::processGroupTyped(
         return cost;
     };
 
+    auto escape_positions = [&](const AgentType& agent) {
+        std::vector<AgentCord> result;
+        if (!corridor_direction || agent.isAtGoal()) {
+            return result;
+        }
+
+        const auto current_distance = distance(agent);
+        auto best_distance = current_distance;
+        for (const auto& pos : agent.getMoveTo()) {
+            if (!map.isInBounds(pos) || map.isBlocked(pos)) {
+                continue;
+            }
+            if constexpr (PreventImmediateReturn) {
+                if (agent.isImmediateReturn(pos)) {
+                    continue;
+                }
+            }
+            Agent candidate = agent;
+            candidate.position = pos;
+            const auto candidate_distance = distance(candidate);
+            if (candidate_distance < best_distance) {
+                best_distance = candidate_distance;
+                result.clear();
+            }
+            if (candidate_distance == best_distance && candidate_distance < current_distance &&
+                !movesInDirection(agent.position, pos, *corridor_direction) &&
+                !movesInDirection(agent.position, pos, opposite(*corridor_direction))) {
+                result.push_back(pos);
+            }
+        }
+        return result;
+    };
+
     if (agents.size() == 1) {
         const auto& agent = agents.front();
         AgentType best = agent;
         int64_t best_cost = 0;
         bool found_candidate = false;
         AgentCord best_position = agent.position;
+        const auto escapes = escape_positions(agent);
 
         auto consider_candidate = [&](const AgentCord& pos, bool is_staying) {
             if (!map.isInBounds(pos) || map.isBlocked(pos)) {
@@ -236,8 +270,11 @@ std::vector<AgentType> CSP::processGroupTyped(
                 *corridor_direction);
             const bool best_forward = corridor_direction && movesInDirection(agent.position,
                 best_position, *corridor_direction);
-            if (!found_candidate || (forward && !best_forward) ||
-                (forward == best_forward && cost < best_cost)) {
+            const bool escape = std::find(escapes.begin(), escapes.end(), pos) != escapes.end();
+            const bool best_escape = std::find(escapes.begin(), escapes.end(), best_position) != escapes.end();
+            if (!found_candidate || (escape && !best_escape) ||
+                (escape == best_escape && ((forward && !best_forward) ||
+                (forward == best_forward && cost < best_cost)))) {
                 best_position = pos;
                 best_cost = cost;
                 found_candidate = true;
@@ -278,6 +315,7 @@ std::vector<AgentType> CSP::processGroupTyped(
         std::vector<int64_t> Q_pos;
         std::vector<int64_t> costs;
         std::vector<int64_t> forward_moves;
+        const auto escapes = escape_positions(agent);
 
         auto add_candidate = [&](const auto& pos, bool is_staying = false) {
             if (!map.isInBounds(pos) || map.isBlocked(pos)) {
@@ -294,8 +332,10 @@ std::vector<AgentType> CSP::processGroupTyped(
                 opposite(*corridor_direction))) {
                 return;
             }
-            forward_moves.push_back(corridor_direction && movesInDirection(agent.position, pos,
-                *corridor_direction));
+            const bool escape = std::find(escapes.begin(), escapes.end(), pos) != escapes.end();
+            const bool forward = corridor_direction && movesInDirection(agent.position, pos,
+                *corridor_direction);
+            forward_moves.push_back(escape ? static_cast<int64_t>(agents.size()) + 1 : forward);
             Q_pos.push_back(
                 from_pos_to_index(pos, map.width)
             );
@@ -339,7 +379,7 @@ std::vector<AgentType> CSP::processGroupTyped(
 
         objective += cost;
         if (corridor_direction) {
-            IntVar forward = cp_model.NewIntVar(Domain(0, 1));
+            IntVar forward = cp_model.NewIntVar(Domain(0, static_cast<int64_t>(agents.size()) + 1));
             cp_model.AddElement(choice, forward_moves, forward);
             forward_objective += forward;
         }
@@ -396,8 +436,7 @@ std::vector<AgentType> CSP::processGroupTyped(
         });
     }
 
-    // First maximize progress in the agreed direction, then use fitness to
-    // choose among equally progressive, collision-free assignments.
+    // Prefer goal-directed sideways escapes, then forward moves, then fitness.
     SatParameters parameters;
     parameters.set_catch_sigint_signal(false);
     if (corridor_direction) {
