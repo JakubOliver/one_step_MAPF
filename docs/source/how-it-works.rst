@@ -334,9 +334,19 @@ rule. For now at least 80% of the whole group must occupy straight cells of the
 same orientation, with open cells in both directions along that axis. Corners,
 dead ends and mixed orientations do not initiate this rule.
 
-Each agent votes according to the sign of its goal displacement along that axis;
-agents with no displacement along it abstain. Ties use the order up, right, down,
-left. CSP first maximizes goal-directed sideways escapes, then moves in the
+The ``--agents-corridor-decision`` option selects how a new direction is chosen:
+
+* ``whole-majority`` (default): each agent votes according to the sign of its
+  goal displacement along the axis; agents with no displacement abstain.
+* ``edge-outward``: only agents at either extreme along the axis are considered.
+  An extreme supports a direction only if its goal lies outward from the group.
+  If neither extreme supports an outward direction, no direction is selected.
+  If multiple agents share an extreme, any one of them may support that side.
+
+For both strategies, ties use the order up, right, down, left. Existing decisions
+are retained before a new decision is considered. Goal coordinates are used,
+so the selected direction does not necessarily follow a shortest path around
+obstacles. CSP first maximizes goal-directed sideways escapes, then moves in the
 selected direction, and finally minimizes the usual fitness. A sideways move
 qualifies when it improves the configured goal distance and is tied for the
 best distance among the agent's valid neighboring moves. Agents already at their
