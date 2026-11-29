@@ -948,7 +948,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(defaults->algorithm, "PriorityPlanning");
     EXPECT_EQ(defaults->fitness, "manhattan");
     EXPECT_EQ(defaults->distance, "manhattan");
-    EXPECT_TRUE(defaults->headmap.empty());
+    EXPECT_TRUE(defaults->heatmap.empty());
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
     EXPECT_FALSE(defaults->prevent_immediate_return);
@@ -957,7 +957,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     const auto options = parseTestArguments({
         "MAPF", "map", "scenario", "--algorithm", "CSP", "--fitness", "log",
         "--distance", "shortest-path", "--memory-size", "5", "--memory-penalty", "3",
-        "--prevent-immediate-return", "--headmap", "ants", "--output", "paths.csv", "--validate"
+        "--prevent-immediate-return", "--heatmap", "ants", "--output", "paths.csv", "--validate"
     });
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->map_file, "map");
@@ -965,7 +965,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(options->algorithm, "CSP");
     EXPECT_EQ(options->fitness, "log");
     EXPECT_EQ(options->distance, "shortest-path");
-    EXPECT_EQ(options->headmap, "ants");
+    EXPECT_EQ(options->heatmap, "ants");
     EXPECT_EQ(options->memory_size, 5);
     EXPECT_EQ(options->memory_penalty, 3);
     EXPECT_TRUE(options->prevent_immediate_return);
@@ -980,17 +980,17 @@ TEST(ArgumentsTest, RejectsMissingArgumentsAndUnavailableVisualizer) {
         {"MAPF", "map", "scenario", "--visualize"},
         false
     );
-    const auto invalid_headmap = parseTestArguments({
-        "MAPF", "map", "scenario", "--algorithm", "CSP", "--headmap", "unknown"
+    const auto invalid_heatmap = parseTestArguments({
+        "MAPF", "map", "scenario", "--algorithm", "CSP", "--heatmap", "unknown"
     });
     const auto wrong_algorithm = parseTestArguments({
-        "MAPF", "map", "scenario", "--headmap", "ants"
+        "MAPF", "map", "scenario", "--heatmap", "ants"
     });
     const auto errors = testing::internal::GetCapturedStderr();
 
     EXPECT_FALSE(missing.has_value());
     EXPECT_FALSE(unavailable.has_value());
-    EXPECT_FALSE(invalid_headmap.has_value());
+    EXPECT_FALSE(invalid_heatmap.has_value());
     EXPECT_FALSE(wrong_algorithm.has_value());
     EXPECT_NE(errors.find("Visualization support is disabled"), std::string::npos);
 }
@@ -1014,7 +1014,7 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
     ASSERT_EQ(paths.size(), 1);
     EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
 
-    arguments->headmap = "ants";
+    arguments->heatmap = "ants";
     EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
 
     arguments->distance = "shortest-path";

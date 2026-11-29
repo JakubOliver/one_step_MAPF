@@ -59,7 +59,7 @@ Agent variants and memory
 CSP fitness functions
 ---------------------
 
-With ``--headmap ants``, CSP adds a shared pheromone penalty to the fitness of
+With ``--heatmap ants``, CSP adds a shared pheromone penalty to the fitness of
 each candidate position. The layer starts empty for each run. After each complete
 iteration, all nonzero values decrease by 1 and each agent away from its goal
 adds 2 at its new position, capped at 20. Agents at their goals do not deposit,

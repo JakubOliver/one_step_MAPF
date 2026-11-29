@@ -14,11 +14,11 @@ std::vector<AgentPath> runAlgorithm(
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
-    if (!arguments.headmap.empty() && arguments.headmap != "ants") {
-        throw std::invalid_argument("Unknown headmap: " + arguments.headmap);
+    if (!arguments.heatmap.empty() && arguments.heatmap != "ants") {
+        throw std::invalid_argument("Unknown heatmap: " + arguments.heatmap);
     }
-    if (!arguments.headmap.empty() && arguments.algorithm != "CSP") {
-        throw std::invalid_argument("--headmap is only supported with --algorithm CSP");
+    if (!arguments.heatmap.empty() && arguments.algorithm != "CSP") {
+        throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
     }
     if (arguments.algorithm == "PriorityPlanning") {
         return PriorityPlanning().resolve(map, scenarios);
@@ -56,7 +56,7 @@ std::vector<AgentPath> runAlgorithm(
         return interrupt_handler.wasInterrupted();
     };
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
-        return CSP(std::move(fitness), interrupted, std::move(distance), arguments.headmap == "ants")
+        return CSP(std::move(fitness), interrupted, std::move(distance), arguments.heatmap == "ants")
             .resolve(map, scenarios);
     }
 
@@ -69,7 +69,7 @@ std::vector<AgentPath> runAlgorithm(
             arguments.prevent_immediate_return
         },
         std::move(distance),
-        arguments.headmap == "ants"
+        arguments.heatmap == "ants"
     ).resolve(map, scenarios);
 }
 

@@ -74,7 +74,7 @@ Choose `--fitness` from `manhattan` (default), `sqrt`, `squared`, `piecewise`,
 with `--memory-size N` (default 0, disabled) and `--memory-penalty P` (default 1).
 The penalty's effect depends on the fitness scale.
 
-Use `--headmap ants` with CSP to penalize recently visited positions. The
+Use `--heatmap ants` with CSP to penalize recently visited positions. The
 shared pheromone layer starts empty, evaporates by 1 per completed iteration,
 and adds 2 at each agent's new position, up to 20. Agents at their goals do not
 deposit pheromone. The penalty is added to fitness, so its influence depends on
