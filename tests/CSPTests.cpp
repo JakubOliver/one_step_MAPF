@@ -7,6 +7,8 @@
 #include "model/Agent.h"
 #include "algorithms/csp/CSP.h"
 #include "algorithms/csp/Grouping.h"
+#include "algorithms/csp/FullMapfRecovery.h"
+#include "validation/Validator.h"
 #include "io/Arguments.h"
 #include "app/RunAlgorithm.h"
 
@@ -952,6 +954,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_TRUE(defaults->agents_corridor_decision.empty());
     EXPECT_EQ(defaults->replan_stagnation_steps, 10);
     EXPECT_FALSE(defaults->replan_all_agents);
+    EXPECT_FALSE(defaults->full_mapf_enabled);
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
     EXPECT_FALSE(defaults->prevent_immediate_return);
@@ -962,6 +965,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
         "--distance", "shortest-path", "--memory-size", "5", "--memory-penalty", "3",
         "--prevent-immediate-return", "--agents-corridor-decision", "edge-outward", "--heatmap", "ants",
         "--replan-stagnation-steps", "3", "--replan-all-agents",
+        "--full-mapf-enabled",
         "--output", "paths.csv", "--validate"
     });
     ASSERT_TRUE(options.has_value());
@@ -974,6 +978,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(options->heatmap, "ants");
     EXPECT_EQ(options->replan_stagnation_steps, 3);
     EXPECT_TRUE(options->replan_all_agents);
+    EXPECT_TRUE(options->full_mapf_enabled);
     EXPECT_EQ(options->memory_size, 5);
     EXPECT_EQ(options->memory_penalty, 3);
     EXPECT_TRUE(options->prevent_immediate_return);
@@ -1176,6 +1181,110 @@ TEST(CSPRecoveryTest, ReturningToPreviousGoalCountDoesNotResetStagnation) {
     EXPECT_NE(output.find("CSP iteration 1: 0/2 agents at goal"), std::string::npos);
     EXPECT_NE(output.find("CSP iteration 2: 1/2 agents at goal"), std::string::npos);
     EXPECT_NE(output.find("CSP iteration 2: recalculating shortest paths"), std::string::npos);
+}
+
+namespace {
+
+Map recoveryCycleMap() {
+    return Map{.type = "test", .height = 5, .width = 5, .map = {
+        {{0, 0}, true}, {{1, 0}, true}, {{2, 0}, true}, {{3, 0}, true}, {{4, 0}, true},
+        {{0, 1}, true}, {{1, 1}, false}, {{2, 1}, false}, {{3, 1}, false}, {{4, 1}, true},
+        {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, true}, {{3, 2}, false}, {{4, 2}, false},
+        {{0, 3}, true}, {{1, 3}, false}, {{2, 3}, false}, {{3, 3}, false}, {{4, 3}, true},
+        {{0, 4}, true}, {{1, 4}, true}, {{2, 4}, true}, {{3, 4}, true}, {{4, 4}, true}
+    }};
+}
+
+}
+
+TEST(FullMapfRecoveryTest, SolvesOpposingAgentsAndRejectsTooShortHorizon) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {Agent({2, 1}, {3, 1}), Agent({3, 1}, {2, 1})};
+    for (auto& agent : agents) {
+        for (int i = 0; i < 12; ++i) agent.updateStagnation(5);
+    }
+    EXPECT_FALSE(FullMapfRecovery::solve(map, agents, {}, false, [] { return false; }, 1));
+    const auto plan = FullMapfRecovery::solve(map, agents, {}, false, [] { return false; }, 12);
+    ASSERT_TRUE(plan);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id))
+    };
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(FullMapfRecoveryTest, IncludesAndRestoresAgentAtGoal) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {
+        Agent({2, 1}, {3, 1}), Agent({3, 1}, {3, 2}), Agent({1, 1}, {1, 1})
+    };
+    for (int i = 0; i < 12; ++i) agents[0].updateStagnation(5);
+    const auto plan = FullMapfRecovery::solve(map, agents, {}, false, [] { return false; }, 6);
+
+    ASSERT_TRUE(plan);
+    ASSERT_EQ(plan->size(), 3);
+    const auto& blocker = plan->at(agents[2].id);
+    EXPECT_EQ(blocker.back(), agents[2].goal);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 3, .goalY = 2},
+        {.startX = 1, .startY = 1, .goalX = 1, .goalY = 1}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id)), AgentPath(blocker)
+    };
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(CSPRecoveryTest, RunsFullMapfAfterThreeFailedRecalculations) {
+    const auto map = recoveryCycleMap();
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1},
+        {.startX = 0, .startY = 2, .goalX = 0, .goalY = 2}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(fitness, [&checks] { return ++checks > 100; });
+    auto recovery = std::make_shared<RecoveryDistance>(Fitness::manhattanDistance);
+    csp.setRecoveryDistance(recovery, 4, true);
+    csp.setFullMapfEnabled(true);
+
+    testing::internal::CaptureStdout();
+    const auto paths = csp.resolve(map, scenarios);
+    const auto output = testing::internal::GetCapturedStdout();
+
+    EXPECT_NE(output.find("CSP iteration 12: attempting local full MAPF recovery"), std::string::npos);
+    EXPECT_NE(output.find("Local full MAPF recovery: 2 agents"), std::string::npos);
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+    for (const auto& pos : paths[2].getPath()) EXPECT_EQ(pos, AgentCord(0, 2));
+}
+
+TEST(CSPRecoveryTest, FullMapfStaysDisabledUnlessEnabled) {
+    const auto map = recoveryCycleMap();
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(fitness, [&checks] { return ++checks > 12; });
+    csp.setRecoveryDistance(std::make_shared<RecoveryDistance>(Fitness::manhattanDistance), 4, true);
+
+    testing::internal::CaptureStdout();
+    const auto paths = csp.resolve(map, scenarios);
+    const auto output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(output.find("attempting local full MAPF"), std::string::npos);
+    EXPECT_NE(output.find("CSP iteration 12: shortest-path recalculation finished; 0/2"), std::string::npos);
+    EXPECT_TRUE(Validator::validatePartial(map, scenarios, paths).first);
 }
 
 TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {

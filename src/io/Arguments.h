@@ -16,6 +16,7 @@ struct Arguments {
     std::string agents_corridor_decision;
     int replan_stagnation_steps;
     bool replan_all_agents;
+    bool full_mapf_enabled;
     int memory_size;
     int memory_penalty;
     bool prevent_immediate_return;

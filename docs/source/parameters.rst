@@ -76,6 +76,9 @@ CSP options
    * - ``--replan-all-agents``
      - Off
      - Treat all other agents as obstacles during the distance recomputation.
+   * - ``--full-mapf-enabled``
+     - Off
+     - Enable experimental multi-step recovery on a small corridor cycle.
 
 For details on fitness, distance and memory, see :doc:`approaches`. Corridor
 decisions and their interaction with the heatmap are described in

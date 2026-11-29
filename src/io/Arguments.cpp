@@ -41,6 +41,10 @@ std::optional<Arguments> parseArguments(
     .default_value(false)
     .implicit_value(true)
     .help("Treat all other agents as obstacles when replanning");
+    program.add_argument("--full-mapf-enabled")
+    .default_value(false)
+    .implicit_value(true)
+    .help("Enable experimental multi-step local MAPF recovery");
     program.add_argument("--memory-size")
     .default_value(0)
     .scan<'i', int>()
@@ -72,6 +76,9 @@ std::optional<Arguments> parseArguments(
         if (!heatmap.empty() && program.get<std::string>("--algorithm") != "CSP") {
             throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
         }
+        if (program.get<bool>("--full-mapf-enabled") && program.get<std::string>("--algorithm") != "CSP") {
+            throw std::invalid_argument("--full-mapf-enabled is only supported with --algorithm CSP");
+        }
 
         if (!visualizer_available && program.get<bool>("--visualize")) {
             throw std::runtime_error(
@@ -95,6 +102,7 @@ std::optional<Arguments> parseArguments(
         .agents_corridor_decision = program.get<std::string>("--agents-corridor-decision"),
         .replan_stagnation_steps = program.get<int>("--replan-stagnation-steps"),
         .replan_all_agents = program.get<bool>("--replan-all-agents"),
+        .full_mapf_enabled = program.get<bool>("--full-mapf-enabled"),
         .memory_size = program.get<int>("--memory-size"),
         .memory_penalty = program.get<int>("--memory-penalty"),
         .prevent_immediate_return = program.get<bool>("--prevent-immediate-return"),

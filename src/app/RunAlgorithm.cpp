@@ -14,6 +14,9 @@ std::vector<AgentPath> runAlgorithm(
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
+    if (arguments.full_mapf_enabled && arguments.algorithm != "CSP") {
+        throw std::invalid_argument("--full-mapf-enabled is only supported with --algorithm CSP");
+    }
     if (!arguments.heatmap.empty() && arguments.heatmap != "ants") {
         throw std::invalid_argument("Unknown heatmap: " + arguments.heatmap);
     }
@@ -78,6 +81,7 @@ std::vector<AgentPath> runAlgorithm(
             arguments.heatmap == "ants");
         solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
             arguments.replan_all_agents);
+        solver.setFullMapfEnabled(arguments.full_mapf_enabled);
         return solver.resolve(map, scenarios);
     }
 
@@ -95,6 +99,7 @@ std::vector<AgentPath> runAlgorithm(
     );
     solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
         arguments.replan_all_agents);
+    solver.setFullMapfEnabled(arguments.full_mapf_enabled);
     return solver.resolve(map, scenarios);
 }
 

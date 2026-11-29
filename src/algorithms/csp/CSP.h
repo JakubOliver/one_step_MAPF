@@ -61,6 +61,7 @@ public:
         std::size_t stagnation_steps = 10,
         bool all_agents = false
     );
+    void setFullMapfEnabled(bool enabled) { full_mapf_enabled = enabled; }
 
 private:
 
@@ -75,6 +76,7 @@ private:
     std::shared_ptr<RecoveryDistance> recovery;
     std::size_t recovery_steps = 10;
     bool recovery_all_agents = false;
+    bool full_mapf_enabled = false;
 
     std::vector<AgentPath> resolve_(
         const Map& map,
