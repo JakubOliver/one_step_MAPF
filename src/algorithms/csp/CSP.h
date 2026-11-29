@@ -7,10 +7,12 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 
 #include "algorithms/csp/Fitness.h"
 #include "algorithms/csp/AntHeadmap.h"
+#include "algorithms/csp/RecoveryDistance.h"
 #include "algorithms/csp/Grouping.h"
 #include "model/Agent.h"
 #include "algorithms/csp/MemoryAgent.h"
@@ -54,6 +56,12 @@ public:
         bool ant_headmap = false
     );
 
+    void setRecoveryDistance(
+        std::shared_ptr<RecoveryDistance> recovery,
+        std::size_t stagnation_steps = 10,
+        bool all_agents = false
+    );
+
 private:
 
     std::function<bool()> interruption_requested;
@@ -64,6 +72,9 @@ private:
     bool ant_headmap_enabled = false;
     std::optional<AntHeadmap> headmap;
     MemoryOptions memory{0, 0};
+    std::shared_ptr<RecoveryDistance> recovery;
+    std::size_t recovery_steps = 10;
+    bool recovery_all_agents = false;
 
     std::vector<AgentPath> resolve_(
         const Map& map,

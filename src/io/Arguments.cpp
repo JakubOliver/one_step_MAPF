@@ -33,6 +33,14 @@ std::optional<Arguments> parseArguments(
     program.add_argument("--agents-corridor-decision")
     .default_value(std::string(""))
     .help("CSP corridor direction: whole-majority or edge-outward (disabled by default)");
+    program.add_argument("--replan-stagnation-steps")
+    .default_value(10)
+    .scan<'i', int>()
+    .help("Completed steps without a new maximum of agents at goal before replanning");
+    program.add_argument("--replan-all-agents")
+    .default_value(false)
+    .implicit_value(true)
+    .help("Treat all other agents as obstacles when replanning");
     program.add_argument("--memory-size")
     .default_value(0)
     .scan<'i', int>()
@@ -85,6 +93,8 @@ std::optional<Arguments> parseArguments(
         .distance = program.get<std::string>("--distance"),
         .heatmap = program.get<std::string>("--heatmap"),
         .agents_corridor_decision = program.get<std::string>("--agents-corridor-decision"),
+        .replan_stagnation_steps = program.get<int>("--replan-stagnation-steps"),
+        .replan_all_agents = program.get<bool>("--replan-all-agents"),
         .memory_size = program.get<int>("--memory-size"),
         .memory_penalty = program.get<int>("--memory-penalty"),
         .prevent_immediate_return = program.get<bool>("--prevent-immediate-return"),

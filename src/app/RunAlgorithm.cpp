@@ -43,6 +43,9 @@ std::vector<AgentPath> runAlgorithm(
             "Memory size must be non-negative and memory penalty must be positive"
         );
     }
+    if (arguments.replan_stagnation_steps <= 0) {
+        throw std::invalid_argument("Replanning stagnation threshold must be positive");
+    }
 
     // Preserve the original shortest-path fitness as an alias for linear cost.
     const bool shortest_path_alias = arguments.fitness == "shortest-path";
@@ -62,15 +65,23 @@ std::vector<AgentPath> runAlgorithm(
     } else {
         throw std::invalid_argument("Unknown CSP distance: " + distance_name);
     }
+    auto recovery = std::make_shared<RecoveryDistance>(distance);
+    const Fitness::DistanceFunction fitness_distance = [recovery](const Agent& agent) {
+        return recovery->distance(agent);
+    };
+    fitness = Fitness::getFitness(fitness_name, fitness_distance);
     auto interrupted = [&interrupt_handler]() {
         return interrupt_handler.wasInterrupted();
     };
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
-        return CSP(std::move(fitness), interrupted, std::move(distance), corridor_decision,
-            arguments.heatmap == "ants").resolve(map, scenarios);
+        CSP solver(std::move(fitness), interrupted, std::move(distance), corridor_decision,
+            arguments.heatmap == "ants");
+        solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
+            arguments.replan_all_agents);
+        return solver.resolve(map, scenarios);
     }
 
-    return CSP(
+    CSP solver(
         std::move(fitness),
         interrupted,
         {
@@ -81,7 +92,10 @@ std::vector<AgentPath> runAlgorithm(
         std::move(distance),
         corridor_decision,
         arguments.heatmap == "ants"
-    ).resolve(map, scenarios);
+    );
+    solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
+        arguments.replan_all_agents);
+    return solver.resolve(map, scenarios);
 }
 
 } // namespace util
