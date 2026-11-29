@@ -318,6 +318,19 @@ in `issue #33 <https://github.com/JakubOliver/one_step_MAPF/issues/33>`_.
 Stagnation and straight corridors
 ---------------------------------
 
+When the number of agents at their goals fails to exceed its previous maximum for 10 completed
+steps, CSP recomputes BFS distance fields for active agents. Agents currently
+at their goals are treated as obstacles. ``--replan-stagnation-steps`` changes
+the threshold; ``--replan-all-agents`` includes all other agents as obstacles.
+Each agent's own position remains traversable. If the snapshot leaves its goal
+unreachable, CSP keeps its configured original distance for that agent. The
+snapshot is recomputed after another interval without a new maximum; reaching
+a new maximum resets the counter. The fields affect fitness, while stagnation tracking uses
+the original distance. They are a temporary routing heuristic, not reservations,
+and can become outdated as agents move. Recomputing a BFS per active agent can
+be costly on large maps. The benchmark executable does not enable this recovery.
+Each recomputation logs its start, obstacle mode and number of reachable fields.
+
 CSP tracks each agent's best distance to its goal using the configured distance
 function. After initialization, a step that does not improve this best distance
 increments its stagnation counter; improvement resets it. An agent at its goal

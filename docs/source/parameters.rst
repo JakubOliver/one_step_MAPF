@@ -70,6 +70,12 @@ CSP options
    * - ``--prevent-immediate-return``
      - Off
      - Forbid returning immediately to the previous position.
+   * - ``--replan-stagnation-steps``
+     - ``10``; positive integer
+     - Recompute distances after this many steps without a new maximum of agents at their goals.
+   * - ``--replan-all-agents``
+     - Off
+     - Treat all other agents as obstacles during the distance recomputation.
 
 For details on fitness, distance and memory, see :doc:`approaches`. Corridor
 decisions and their interaction with the heatmap are described in
