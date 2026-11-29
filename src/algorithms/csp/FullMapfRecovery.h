@@ -3,6 +3,7 @@
 
 #include "model/Agent.h"
 #include "model/Map.h"
+#include "algorithms/csp/Fitness.h"
 
 #include <functional>
 #include <iosfwd>
@@ -17,6 +18,7 @@ namespace FullMapfRecovery {
 using Plan = std::map<AgentId, std::vector<AgentCord>>;
 using Region = std::set<AgentCord>;
 enum class RegionStrategy { TwoCycles, GrowingRadius };
+enum class Objective { Goal, Minimize };
 
 std::optional<Region> selectRegion(
     const Map& map,
@@ -37,7 +39,9 @@ std::optional<Plan> solve(
     std::ostream* diagnostics = nullptr,
     bool* was_interrupted = nullptr,
     const std::set<AgentId>* candidates = nullptr,
-    std::mt19937* random = nullptr
+    std::mt19937* random = nullptr,
+    Objective objective = Objective::Goal,
+    const Fitness::FitnessFunction* fitness = nullptr
 );
 
 }

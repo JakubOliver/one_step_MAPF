@@ -48,6 +48,13 @@ std::optional<Arguments> parseArguments(
     program.add_argument("--full-mapf-region")
     .default_value("two-cycles")
     .help("Full MAPF region: two-cycles or growing-radius");
+    program.add_argument("--full-mapf-objective")
+    .default_value("goal")
+    .help("Full MAPF objective: goal or minimize");
+    program.add_argument("--full-mapf-horizon")
+    .default_value(0)
+    .scan<'i', int>()
+    .help("Full MAPF horizon (0: automatic for goal, 16 for minimize)");
     program.add_argument("--memory-size")
     .default_value(0)
     .scan<'i', int>()
@@ -86,6 +93,13 @@ std::optional<Arguments> parseArguments(
         if (region != "two-cycles" && region != "growing-radius") {
             throw std::invalid_argument("Unknown full MAPF region: " + region);
         }
+        const auto& objective = program.get<std::string>("--full-mapf-objective");
+        if (objective != "goal" && objective != "minimize" && objective != "minimaze") {
+            throw std::invalid_argument("Unknown full MAPF objective: " + objective);
+        }
+        if (program.get<int>("--full-mapf-horizon") < 0) {
+            throw std::invalid_argument("Full MAPF horizon must be non-negative");
+        }
 
         if (!visualizer_available && program.get<bool>("--visualize")) {
             throw std::runtime_error(
@@ -111,6 +125,8 @@ std::optional<Arguments> parseArguments(
         .replan_all_agents = program.get<bool>("--replan-all-agents"),
         .full_mapf_enabled = program.get<bool>("--full-mapf-enabled"),
         .full_mapf_region = program.get<std::string>("--full-mapf-region"),
+        .full_mapf_objective = program.get<std::string>("--full-mapf-objective"),
+        .full_mapf_horizon = program.get<int>("--full-mapf-horizon"),
         .memory_size = program.get<int>("--memory-size"),
         .memory_penalty = program.get<int>("--memory-penalty"),
         .prevent_immediate_return = program.get<bool>("--prevent-immediate-return"),

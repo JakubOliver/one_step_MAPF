@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include "algorithms/csp/Fitness.h"
 #include "algorithms/csp/AntHeadmap.h"
@@ -64,6 +66,9 @@ public:
     );
     void setFullMapfEnabled(bool enabled) { full_mapf_enabled = enabled; }
     void setFullMapfRegion(FullMapfRecovery::RegionStrategy strategy) { full_mapf_region = strategy; }
+    void setFullMapfObjective(FullMapfRecovery::Objective objective) { full_mapf_objective = objective; }
+    void setFullMapfHorizon(std::size_t horizon) { full_mapf_horizon = horizon; }
+    void setFullMapfFitness(FitnessFunction value) { full_mapf_fitness = std::move(value); }
 
 private:
 
@@ -80,6 +85,9 @@ private:
     bool recovery_all_agents = false;
     bool full_mapf_enabled = false;
     FullMapfRecovery::RegionStrategy full_mapf_region = FullMapfRecovery::RegionStrategy::TwoCycles;
+    FullMapfRecovery::Objective full_mapf_objective = FullMapfRecovery::Objective::Goal;
+    std::size_t full_mapf_horizon = 0;
+    std::optional<FitnessFunction> full_mapf_fitness;
 
     std::vector<AgentPath> resolve_(
         const Map& map,

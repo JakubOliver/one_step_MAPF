@@ -864,8 +864,12 @@ std::vector<AgentPath> CSP::resolveTyped(
                               << '/' << candidates.size() << " (agent " << candidate << ")\n" << std::flush;
                     const auto plan = FullMapfRecovery::solve(
                         map, snapshot, forbidden_first_moves, PreventImmediateReturn, interruption_requested,
-                        std::nullopt, full_mapf_region, full_mapf_calls, &std::cout, &full_mapf_interrupted,
-                        &eligible, &recovery_random
+                        full_mapf_horizon > 0 ? std::optional<std::size_t>(full_mapf_horizon)
+                            : (full_mapf_objective == FullMapfRecovery::Objective::Minimize
+                                ? std::optional<std::size_t>(16) : std::nullopt),
+                        full_mapf_region, full_mapf_calls, &std::cout, &full_mapf_interrupted,
+                        &eligible, &recovery_random, full_mapf_objective,
+                        full_mapf_fitness ? &*full_mapf_fitness : &fitness
                     );
                     if (full_mapf_interrupted) {
                         iteration_interrupted = true;

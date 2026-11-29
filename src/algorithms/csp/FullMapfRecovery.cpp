@@ -97,6 +97,8 @@ std::optional<Plan> solveRegion(
     bool prevent_immediate_return,
     std::optional<std::size_t> requested_horizon,
     RegionStrategy strategy,
+    Objective objective_mode,
+    const Fitness::FitnessFunction* fitness,
     const std::function<bool()>& interrupted,
     std::ostream* diagnostics,
     bool* was_interrupted
@@ -115,7 +117,7 @@ std::optional<Plan> solveRegion(
         *diagnostics << "Local full MAPF candidate: " << region.size() << " cells, "
                      << selected.size() << " agents, " << outside_goals << " goals outside region\n" << std::flush;
     }
-    if (outside_goals > 0) {
+    if (outside_goals > 0 && objective_mode == Objective::Goal) {
         if (diagnostics) *diagnostics << "Local full MAPF: skipped because a goal is outside the region\n" << std::flush;
         return std::nullopt;
     }
@@ -172,25 +174,31 @@ std::optional<Plan> solveRegion(
             return std::nullopt;
         }
         const auto start = static_cast<std::size_t>(indices.at(selected[i]->position));
-        const auto goal = static_cast<std::size_t>(indices.at(selected[i]->goal));
         auto from_start = distancesFrom(start);
-        auto to_goal = distancesFrom(goal);
-        if (to_goal[start] < 0) {
-            if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within region\n" << std::flush;
-            return std::nullopt;
+        std::vector<int64_t> to_goal;
+        if (objective_mode == Objective::Goal) {
+            const auto goal = static_cast<std::size_t>(indices.at(selected[i]->goal));
+            to_goal = distancesFrom(goal);
+            if (to_goal[start] < 0) {
+                if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within region\n" << std::flush;
+                return std::nullopt;
+            }
+            longest_distance = std::max(longest_distance, static_cast<std::size_t>(to_goal[start]));
         }
-        longest_distance = std::max(longest_distance, static_cast<std::size_t>(to_goal[start]));
         fields.push_back({std::move(from_start), std::move(to_goal)});
     }
-    if (!requested_horizon && longest_distance > std::numeric_limits<std::size_t>::max() / 2) {
+    if (!requested_horizon && objective_mode == Objective::Goal &&
+        longest_distance > std::numeric_limits<std::size_t>::max() / 2) {
         throw std::overflow_error("Local full MAPF horizon is too large");
     }
-    const auto horizon = requested_horizon ? *requested_horizon : std::max<std::size_t>(32, longest_distance * 2);
+    const auto horizon = requested_horizon ? *requested_horizon
+        : (objective_mode == Objective::Goal ? std::max<std::size_t>(32, longest_distance * 2) : 16);
     if (diagnostics) {
-        *diagnostics << "Local full MAPF: horizon " << horizon << ", longest individual distance "
-                     << longest_distance << '\n' << std::flush;
+        *diagnostics << "Local full MAPF: horizon " << horizon;
+        if (objective_mode == Objective::Goal) *diagnostics << ", longest individual distance " << longest_distance;
+        *diagnostics << ", objective " << (objective_mode == Objective::Goal ? "goal" : "minimize") << '\n' << std::flush;
     }
-    if (longest_distance > horizon) {
+    if (objective_mode == Objective::Goal && longest_distance > horizon) {
         if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within horizon\n" << std::flush;
         return std::nullopt;
     }
@@ -198,21 +206,28 @@ std::optional<Plan> solveRegion(
     if (diagnostics) *diagnostics << "Local full MAPF: building CP-SAT model\n" << std::flush;
     CpModelBuilder model;
     std::vector<std::vector<IntVar>> positions(selected.size());
+    LinearExpr terminal_objective;
+    int64_t initial_cost = 0;
+    std::vector<Agent> fitness_agents;
+    for (const auto* agent : selected) fitness_agents.push_back(*agent);
+    const auto default_fitness = Fitness::getFitness("manhattan");
+    const auto& terminal_fitness = fitness ? *fitness : default_fitness;
     for (std::size_t i = 0; i < selected.size(); ++i) {
         if (i > 0 && i % 8 == 0 && interrupted()) {
             if (was_interrupted) *was_interrupted = true;
             return std::nullopt;
         }
         const auto start = static_cast<std::size_t>(indices.at(selected[i]->position));
-        const auto goal = static_cast<std::size_t>(indices.at(selected[i]->goal));
+        const auto goal = objective_mode == Objective::Goal
+            ? static_cast<std::size_t>(indices.at(selected[i]->goal)) : start;
         const auto& from_start = fields[i].from_start;
         const auto& to_goal = fields[i].to_goal;
         std::vector<std::vector<int64_t>> domains(horizon + 1);
         for (std::size_t t = 0; t <= horizon; ++t) {
             for (std::size_t cell = 0; cell < cells.size(); ++cell) {
-                if (from_start[cell] >= 0 && to_goal[cell] >= 0 &&
-                    static_cast<std::size_t>(from_start[cell]) <= t &&
-                    static_cast<std::size_t>(to_goal[cell]) <= horizon - t) {
+                if (from_start[cell] >= 0 && static_cast<std::size_t>(from_start[cell]) <= t &&
+                    (objective_mode == Objective::Minimize || (to_goal[cell] >= 0 &&
+                    static_cast<std::size_t>(to_goal[cell]) <= horizon - t))) {
                     domains[t].push_back(static_cast<int64_t>(cell));
                 }
             }
@@ -220,8 +235,8 @@ std::optional<Plan> solveRegion(
         }
         auto hint = start;
         for (std::size_t t = 0; t <= horizon; ++t) {
-            model.AddHint(positions[i][t], static_cast<int64_t>(hint));
-            if (hint != goal) {
+            if (objective_mode == Objective::Goal) model.AddHint(positions[i][t], static_cast<int64_t>(hint));
+            if (objective_mode == Objective::Goal && hint != goal) {
                 for (const auto next : adjacent[hint]) {
                     if (to_goal[next] == to_goal[hint] - 1) {
                         hint = static_cast<std::size_t>(next);
@@ -234,9 +249,9 @@ std::optional<Plan> solveRegion(
             auto allowed = model.AddAllowedAssignments({positions[i][t], positions[i][t + 1]});
             for (const auto cell : domains[t]) {
                 for (const auto next : adjacent[cell]) {
-                    if (from_start[next] >= 0 && to_goal[next] >= 0 &&
-                        static_cast<std::size_t>(from_start[next]) <= t + 1 &&
-                        static_cast<std::size_t>(to_goal[next]) <= horizon - t - 1) {
+                    if (from_start[next] >= 0 && static_cast<std::size_t>(from_start[next]) <= t + 1 &&
+                        (objective_mode == Objective::Minimize || (to_goal[next] >= 0 &&
+                        static_cast<std::size_t>(to_goal[next]) <= horizon - t - 1))) {
                         allowed.AddTuple({cell, next});
                     }
                 }
@@ -254,6 +269,37 @@ std::optional<Plan> solveRegion(
                 if (indices.contains(pos)) model.AddNotEqual(positions[i][1], indices.at(pos));
             }
         }
+        if (objective_mode == Objective::Minimize) {
+            std::vector<int64_t> costs;
+            costs.reserve(cells.size());
+            for (const auto pos : cells) {
+                Agent candidate = *selected[i];
+                candidate.position = pos;
+                auto cost = terminal_fitness(map, fitness_agents, candidate, false);
+                if (selected[i]->isAtGoal() && pos != selected[i]->goal) {
+                    if (cost == std::numeric_limits<int64_t>::max()) {
+                        throw std::overflow_error("Local full MAPF terminal cost overflows");
+                    }
+                    ++cost;
+                }
+                costs.push_back(cost);
+            }
+            const auto base = costs[start];
+            if ((base > 0 && initial_cost > std::numeric_limits<int64_t>::max() - base) ||
+                (base < 0 && initial_cost < std::numeric_limits<int64_t>::min() - base)) {
+                throw std::overflow_error("Local full MAPF initial fitness overflows");
+            }
+            initial_cost += base;
+            const auto terminal_cost = model.NewIntVar(Domain::FromValues(costs));
+            model.AddElement(positions[i][horizon], costs, terminal_cost);
+            terminal_objective += terminal_cost;
+        }
+    }
+    if (objective_mode == Objective::Minimize) {
+        if (initial_cost == std::numeric_limits<int64_t>::min()) return std::nullopt;
+        model.AddLessThan(terminal_objective, initial_cost);
+        model.Minimize(terminal_objective);
+        if (diagnostics) *diagnostics << "Local full MAPF: starting fitness " << initial_cost << '\n' << std::flush;
     }
     for (std::size_t t = 0; t <= horizon; ++t) {
         if (t > 0 && t % 8 == 0 && interrupted()) {
@@ -286,6 +332,11 @@ std::optional<Plan> solveRegion(
     if (diagnostics) {
         *diagnostics << "Local full MAPF: CP-SAT status " << CpSolverStatus_Name(response.status())
                      << ", solver wall time " << response.wall_time() << " s\n" << std::flush;
+        if (objective_mode == Objective::Minimize &&
+            (response.status() == CpSolverStatus::OPTIMAL || response.status() == CpSolverStatus::FEASIBLE)) {
+            *diagnostics << "Local full MAPF: final fitness " << SolutionIntegerValue(response, terminal_objective)
+                         << " (starting fitness " << initial_cost << ")\n" << std::flush;
+        }
     }
     if (response.status() != CpSolverStatus::OPTIMAL && response.status() != CpSolverStatus::FEASIBLE) {
         return std::nullopt;
@@ -355,7 +406,9 @@ std::optional<Plan> solve(
     std::ostream* diagnostics,
     bool* was_interrupted,
     const std::set<AgentId>* candidates,
-    std::mt19937* random
+    std::mt19937* random,
+    Objective objective,
+    const Fitness::FitnessFunction* fitness
 ) {
     if (was_interrupted) *was_interrupted = false;
     if (horizon && *horizon == 0) return std::nullopt;
@@ -391,7 +444,7 @@ std::optional<Plan> solve(
                          << agent.position.second << ")\n" << std::flush;
         }
         auto plan = solveRegion(map, agents, *region, forbidden_first_moves, prevent_immediate_return,
-                                horizon, strategy, interrupted, diagnostics, was_interrupted);
+                                horizon, strategy, objective, fitness, interrupted, diagnostics, was_interrupted);
         if (was_interrupted && *was_interrupted) return std::nullopt;
         if (plan) return plan;
     }
