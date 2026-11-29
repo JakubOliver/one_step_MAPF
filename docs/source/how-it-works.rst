@@ -337,9 +337,10 @@ and at least 80% occupy straight cells open in both directions along the axis.
 Corners, dead ends and mixed orientations do not initiate this rule. The former
 45% threshold for the entire collision group is no longer used.
 
-The ``--agents-corridor-decision`` option selects how a new direction is chosen:
+Corridor decisions are disabled by default. The ``--agents-corridor-decision``
+option enables them and selects how a new direction is chosen:
 
-* ``whole-majority`` (default): each agent votes according to the sign of its
+* ``whole-majority``: each agent votes according to the sign of its
   goal displacement along the axis; agents with no displacement abstain.
 * ``edge-outward``: only agents at either extreme along the axis are considered.
   An extreme supports a direction only if its goal lies outward from the group.

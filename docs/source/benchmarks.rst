@@ -75,7 +75,7 @@ perform searches.
 ``algorithm`` measures initialization and the complete CSP run, including
 any distance queries. It excludes file loading and final path validation. CSP
 uses Manhattan fitness, memory size 5 and memory penalty 1; immediate returns
-are not forbidden. The last optional argument is the time limit in seconds per
+are not forbidden and corridor decisions are disabled. The last optional argument is the time limit in seconds per
 map, defaulting to 30. The limit is checked cooperatively by CSP: it includes
 initialization in the elapsed time but cannot interrupt a distance search or
 initialization, so the actual run can exceed it.
@@ -123,10 +123,10 @@ The first argument may be between 1 and 8; even values keep opposing traffic
 balanced. Repeat runs:
 solver tie choices can affect completion. ``completed`` means that the final
 paths passed validation; ``timeout`` means only that the case did not complete
-within that run's time limit. The benchmark does not currently report whether
-the corridor rule activated, makespan, partial progress or a comparison with the
-rule disabled. Consequently these results characterize the whole solver, not the
-isolated effect of the rule. The two-cell-wide passages also provide a useful
+within that run's time limit. The benchmark currently runs with corridor decisions
+disabled and does not report makespan or partial progress. The exploratory runs
+below were recorded before corridor decisions became disabled by default, so they
+are not directly comparable to new runs. The two-cell-wide passages provide a useful
 control: interior cells have only one adjacent wall and do not meet the current
 corridor-cell definition.
 

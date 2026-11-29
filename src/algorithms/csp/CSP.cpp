@@ -196,6 +196,9 @@ std::vector<std::optional<CorridorDirection>> corridorDirections(
 ) {
     const auto& agents = group.agents;
     std::vector<std::optional<CorridorDirection>> result(agents.size());
+    if (decision == CSP::CorridorDecision::Disabled) {
+        return result;
+    }
     std::vector<int> axes(agents.size(), 0);
     std::vector<std::size_t> parent(agents.size());
     for (std::size_t i = 0; i < agents.size(); ++i) {

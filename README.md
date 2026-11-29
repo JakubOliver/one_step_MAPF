@@ -81,9 +81,9 @@ deposit pheromone. The penalty is added to fitness, so its influence depends on
 the fitness scale; its effect on congestion has not yet been measured. Without
 the option the layer is disabled.
 
-For corridor direction selection, `--agents-corridor-decision whole-majority`
-uses the default group vote. `--agents-corridor-decision edge-outward` instead
-prefers an outward direction wanted by an agent at an end of the group.
+Corridor decisions are disabled by default. Use `--agents-corridor-decision
+whole-majority` for a group vote or `--agents-corridor-decision edge-outward`
+to prefer an outward direction wanted by an agent at an end of the group.
 
 Set `--distance shortest-path` to use precomputed distances around static
 obstacles with any fitness; `--distance manhattan` is the default. The

@@ -31,8 +31,8 @@ std::optional<Arguments> parseArguments(
     .default_value(std::string(""))
     .help("CSP heatmap: ants (disabled by default)");
     program.add_argument("--agents-corridor-decision")
-    .default_value("whole-majority")
-    .help("CSP corridor direction: whole-majority or edge-outward");
+    .default_value(std::string(""))
+    .help("CSP corridor direction: whole-majority or edge-outward (disabled by default)");
     program.add_argument("--memory-size")
     .default_value(0)
     .scan<'i', int>()

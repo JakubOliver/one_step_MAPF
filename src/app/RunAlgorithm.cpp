@@ -29,7 +29,9 @@ std::vector<AgentPath> runAlgorithm(
 
     InterruptHandler interrupt_handler;
     CSP::CorridorDecision corridor_decision;
-    if (arguments.agents_corridor_decision == "whole-majority") {
+    if (arguments.agents_corridor_decision.empty()) {
+        corridor_decision = CSP::CorridorDecision::Disabled;
+    } else if (arguments.agents_corridor_decision == "whole-majority") {
         corridor_decision = CSP::CorridorDecision::WholeMajority;
     } else if (arguments.agents_corridor_decision == "edge-outward") {
         corridor_decision = CSP::CorridorDecision::EdgeOutward;

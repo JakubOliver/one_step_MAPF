@@ -949,7 +949,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(defaults->fitness, "manhattan");
     EXPECT_EQ(defaults->distance, "manhattan");
     EXPECT_TRUE(defaults->heatmap.empty());
-    EXPECT_EQ(defaults->agents_corridor_decision, "whole-majority");
+    EXPECT_TRUE(defaults->agents_corridor_decision.empty());
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
     EXPECT_FALSE(defaults->prevent_immediate_return);
@@ -1033,6 +1033,29 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
     EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
 }
 
+TEST_F(CSPTest, CorridorDecisionIsDisabledByDefault) {
+    const Map map{.type = "test", .height = 1, .width = 7, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{4, 0}, false}, {{5, 0}, false}, {{6, 0}, false}
+                  }};
+    std::vector<Agent> agents = {Agent({2, 0}, {0, 0}), Agent({3, 0}, {6, 0})};
+    for (auto& agent : agents) {
+        for (int i = 0; i < 12; ++i) {
+            agent.updateStagnation(5);
+        }
+    }
+    agents[0].corridor_direction = CorridorDirection::Right;
+    CSP csp;
+
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 2);
+    EXPECT_EQ(moved[0].position, AgentCord(1, 0));
+    EXPECT_EQ(moved[1].position, AgentCord(4, 0));
+    EXPECT_FALSE(moved[0].corridor_direction);
+    EXPECT_FALSE(moved[1].corridor_direction);
+}
+
 TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {
     const Map map{.type = "test", .height = 1, .width = 7, .map = {
                       {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
@@ -1044,7 +1067,8 @@ TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {
             agent.updateStagnation(5);
         }
     }
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     auto moved = processGroup(csp, agents, map);
     ASSERT_EQ(moved.size(), 2);
     EXPECT_EQ(moved[0].position, AgentCord(3, 0));
@@ -1067,7 +1091,8 @@ TEST_F(CSPTest, CorridorDirectionTakesPriorityOverHeatmapPenalty) {
                   }};
     std::vector<Agent> agents = {Agent({1, 0}, {0, 0}), Agent({2, 0}, {5, 0})};
     agents[0].corridor_direction = CorridorDirection::Right;
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     for (int i = 0; i < 10; ++i) {
         addPheromone(csp, Agent({3, 0}, {5, 0}));
     }
@@ -1168,7 +1193,8 @@ TEST_F(CSPTest, VerticalCorridorUsesUpOnTieAndRejectsSwaps) {
             agent.updateStagnation(5);
         }
     }
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     auto moved = processGroup(csp, agents, map);
     ASSERT_EQ(moved.size(), 2);
     EXPECT_EQ(moved[0].corridor_direction, CorridorDirection::Up);
@@ -1184,7 +1210,8 @@ TEST_F(CSPTest, CorridorDecisionClearsOutsideCorridor) {
                   }};
     Agent agent({1, 1}, {0, 1});
     agent.corridor_direction = CorridorDirection::Right;
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     auto moved = processGroup(csp, {agent}, map);
     ASSERT_EQ(moved.size(), 1);
     EXPECT_FALSE(moved[0].corridor_direction);
@@ -1200,7 +1227,8 @@ TEST_F(CSPTest, CorridorDecisionPersistsWhenOnlyPartOfGroupIsInCorridor) {
     std::vector<Agent> agents = {Agent({1, 0}, {0, 0}), Agent({2, 1}, {3, 1})};
     agents[0].corridor_direction = CorridorDirection::Right;
 
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     const auto moved = processGroup(csp, agents, map);
 
     ASSERT_EQ(moved.size(), 2);
@@ -1217,7 +1245,8 @@ TEST_F(CSPTest, CorridorPrefersGoalDirectedSidewaysEscape) {
     std::vector<Agent> agents = {Agent({1, 0}, {0, 0}), Agent({2, 1}, {2, 2})};
     agents[0].corridor_direction = CorridorDirection::Right;
 
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     const auto moved = processGroup(csp, agents, map);
 
     ASSERT_EQ(moved.size(), 2);
@@ -1235,7 +1264,8 @@ TEST_F(CSPTest, CorridorDecisionPersistsRegardlessOfSurroundingGroupSize) {
     };
     agents[0].corridor_direction = CorridorDirection::Right;
 
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     const auto moved = processGroup(csp, agents, map);
 
     ASSERT_EQ(moved.size(), 3);
@@ -1259,7 +1289,8 @@ TEST_F(CSPTest, CorridorLineDoesNotMoveUnrelatedAgentAtGoal) {
         }
     }
 
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     const auto moved = processGroup(csp, agents, map);
 
     ASSERT_EQ(moved.size(), 3);
@@ -1279,7 +1310,8 @@ TEST_F(CSPTest, CorridorLinesSeparatedByOpeningKeepTheirOwnDirections) {
     agents[0].corridor_direction = CorridorDirection::Left;
     agents[1].corridor_direction = CorridorDirection::Right;
 
-    CSP csp;
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::WholeMajority);
     const auto moved = processGroup(csp, agents, map);
 
     ASSERT_EQ(moved.size(), 2);
