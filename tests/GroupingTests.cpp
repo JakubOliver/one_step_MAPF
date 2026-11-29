@@ -346,3 +346,16 @@ TEST(CorridorTest, DetectsWallsAndMapBoundaryAndCountsWholeGroup) {
     EXPECT_THROW(group.xInCorridor(map, -1), std::invalid_argument);
     EXPECT_FALSE(Group<Agent>{}.xInCorridor(map, 0));
 }
+
+TEST(CorridorTest, RequiresOppositeWallsRatherThanAdjacentWalls) {
+    const Map map{.type = "test", .height = 3, .width = 5, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false}, {{4, 0}, false},
+                      {{0, 1}, false}, {{1, 1}, false}, {{2, 1}, true},  {{3, 1}, false}, {{4, 1}, true},
+                      {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, false}, {{3, 2}, false}, {{4, 2}, false}
+                  }};
+
+    EXPECT_FALSE(map.isInCorridor({0, 0}));
+    EXPECT_TRUE(map.isInCorridor({2, 0}));
+    EXPECT_TRUE(map.isInCorridor({3, 1}));
+    EXPECT_FALSE(map.isInCorridor({1, 1}));
+}

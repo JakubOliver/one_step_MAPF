@@ -26,9 +26,9 @@ bool Map::isInCorridor(AgentCord pos) const {
         return false;
     }
     const auto [x, y] = pos;
-    const int walls = (y == 0 || isBlocked(x, y - 1))
-        + (x == width - 1 || isBlocked(x + 1, y))
-        + (y == height - 1 || isBlocked(x, y + 1))
-        + (x == 0 || isBlocked(x - 1, y));
-    return walls >= 2;
+    const bool up = y == 0 || isBlocked(x, y - 1);
+    const bool right = x == width - 1 || isBlocked(x + 1, y);
+    const bool down = y == height - 1 || isBlocked(x, y + 1);
+    const bool left = x == 0 || isBlocked(x - 1, y);
+    return (up && down) || (left && right);
 }
