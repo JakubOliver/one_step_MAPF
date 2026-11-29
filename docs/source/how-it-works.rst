@@ -327,12 +327,15 @@ uses only agents outside their goals; an entirely finished group is not stagnant
 
 A cell is considered a corridor cell when both neighbors above and below it,
 or both neighbors to its left and right, are walls or outside the map. A corner
-with two adjacent walls alone does not qualify. The group corridor percentage includes all its agents,
-including those at goals. When at least 80% of the active agents are stagnant and
-at least 45% of the whole group occupy corridor cells, CSP may select a corridor
-rule. For now at least 80% of the whole group must occupy straight cells of the
-same orientation, with open cells in both directions along that axis. Corners,
-dead ends and mixed orientations do not initiate this rule.
+with two adjacent walls alone does not qualify. Within each collision group,
+agents on the same straight corridor line are grouped into connected subgroups.
+Agents at most two cells apart belong to the same line if the cells between them
+are also corridor cells. Agents outside those lines remain in the collision
+group but do not inherit its corridor direction. A line can start a decision
+when it has at least two agents, at least 80% of its active agents are stagnant,
+and at least 80% occupy straight cells open in both directions along the axis.
+Corners, dead ends and mixed orientations do not initiate this rule. The former
+45% threshold for the entire collision group is no longer used.
 
 The ``--agents-corridor-decision`` option selects how a new direction is chosen:
 
@@ -354,9 +357,10 @@ goals do not qualify. Opposite moves are excluded; waiting and other sideways
 moves remain possible. The normal vertex and swap constraints and optional
 memory restrictions still apply, so an escape is not guaranteed.
 
-The decision travels with agents when groups are rebuilt. A split inherits it;
-when groups with different decisions merge, the decision held by the agent with
-the lowest ID wins. The decision is cleared when fewer than 45% of the resulting
-group occupy corridor cells. This local rule does not guarantee escape or solve
+The decision travels with agents when lines are rebuilt. A split inherits it;
+when lines with different decisions merge, the decision held by the agent with
+the lowest ID wins. An agent outside a straight corridor line loses its decision
+on the next step. Agents outside a line remain subject to collision constraints
+and may still have to move to make room. This local rule does not guarantee escape or solve
 unsolvable instances. In particular, L-shaped corridors need a path-aware rule
 for updating the agreed direction and distance at bends; this remains future work.
