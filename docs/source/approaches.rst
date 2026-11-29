@@ -59,6 +59,16 @@ Agent variants and memory
 CSP fitness functions
 ---------------------
 
+With ``--headmap ants``, CSP adds a shared pheromone penalty to the fitness of
+each candidate position. The layer starts empty for each run. After each complete
+iteration, all nonzero values decrease by 1 and each agent away from its goal
+adds 2 at its new position, capped at 20. Agents at their goals do not deposit,
+including when waiting. All groups in an iteration use the same layer, and an
+interrupted iteration does not update it. Without the option no layer is used.
+This is a simple congestion-avoidance experiment, not an implementation of
+guided graphs. Its effectiveness and suitable parameters remain to be measured;
+the penalty's relative effect varies with the selected fitness scale.
+
 Select a fitness with ``--fitness NAME``. CSP minimizes the sum of these costs
 for each group. Let ``d`` be the selected distance from a candidate position to
 the agent's goal, and let a wait mean remaining at its current position.
