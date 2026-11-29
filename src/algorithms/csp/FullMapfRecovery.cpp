@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
+#include <ostream>
 #include <queue>
+#include <stdexcept>
 
 #include "ortools/sat/cp_model.h"
 #include "ortools/sat/cp_model_solver.h"
@@ -86,47 +89,158 @@ std::optional<std::set<AgentCord>> findCycle(const Map& map, AgentCord start) {
     return cycle;
 }
 
-std::optional<Plan> solveCycle(
+std::optional<Plan> solveRegion(
     const Map& map,
     const std::vector<Agent>& agents,
-    const std::set<AgentCord>& cycle,
+    const Region& region,
     const std::map<AgentId, std::set<AgentCord>>& forbidden_first_moves,
     bool prevent_immediate_return,
-    std::size_t horizon
+    std::optional<std::size_t> requested_horizon,
+    RegionStrategy strategy,
+    const std::function<bool()>& interrupted,
+    std::ostream* diagnostics,
+    bool* was_interrupted
 ) {
     using namespace operations_research;
     using namespace operations_research::sat;
     std::vector<const Agent*> selected;
+    std::size_t outside_goals = 0;
     for (const auto& agent : agents) {
-        if (cycle.contains(agent.position)) {
-            if (!cycle.contains(agent.goal)) return std::nullopt;
+        if (region.contains(agent.position)) {
+            if (!region.contains(agent.goal)) ++outside_goals;
             selected.push_back(&agent);
         }
     }
-    if (selected.size() < 2 || selected.size() > max_agents) return std::nullopt;
-
-    std::vector<AgentCord> cells(cycle.begin(), cycle.end());
-    std::map<AgentCord, int64_t> indices;
-    for (std::size_t i = 0; i < cells.size(); ++i) indices.emplace(cells[i], i);
-    std::vector<std::array<int64_t, 2>> transitions;
-    for (std::size_t i = 0; i < cells.size(); ++i) {
-        transitions.push_back({static_cast<int64_t>(i), static_cast<int64_t>(i)});
-        for (const auto next : neighbors(map, cells[i])) {
-            if (indices.contains(next)) transitions.push_back({static_cast<int64_t>(i), indices.at(next)});
-        }
+    if (diagnostics) {
+        *diagnostics << "Local full MAPF candidate: " << region.size() << " cells, "
+                     << selected.size() << " agents, " << outside_goals << " goals outside region\n" << std::flush;
+    }
+    if (outside_goals > 0) {
+        if (diagnostics) *diagnostics << "Local full MAPF: skipped because a goal is outside the region\n" << std::flush;
+        return std::nullopt;
+    }
+    if (selected.empty() || (strategy == RegionStrategy::TwoCycles &&
+        (selected.size() < 2 || selected.size() > max_agents))) {
+        if (diagnostics) *diagnostics << "Local full MAPF: skipped due to agent count limit\n" << std::flush;
+        return std::nullopt;
+    }
+    if (std::all_of(selected.begin(), selected.end(), [](const Agent* agent) {
+            return agent->isAtGoal();
+        })) {
+        if (diagnostics) *diagnostics << "Local full MAPF: skipped because all agents are at their goals\n" << std::flush;
+        return std::nullopt;
     }
 
+    std::vector<AgentCord> cells(region.begin(), region.end());
+    std::map<AgentCord, int64_t> indices;
+    for (std::size_t i = 0; i < cells.size(); ++i) indices.emplace(cells[i], i);
+    std::vector<std::vector<int64_t>> adjacent(cells.size());
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        adjacent[i].push_back(static_cast<int64_t>(i));
+        for (const auto next : neighbors(map, cells[i])) {
+            if (indices.contains(next)) adjacent[i].push_back(indices.at(next));
+        }
+    }
+    const auto distancesFrom = [&](std::size_t start) {
+        std::vector<int64_t> distances(cells.size(), -1);
+        std::queue<std::size_t> pending;
+        distances[start] = 0;
+        pending.push(start);
+        while (!pending.empty()) {
+            const auto current = pending.front();
+            pending.pop();
+            for (const auto next : adjacent[current]) {
+                if (distances[next] < 0) {
+                    distances[next] = distances[current] + 1;
+                    pending.push(static_cast<std::size_t>(next));
+                }
+            }
+        }
+        return distances;
+    };
+
+    struct DistanceFields {
+        std::vector<int64_t> from_start;
+        std::vector<int64_t> to_goal;
+    };
+    std::vector<DistanceFields> fields;
+    fields.reserve(selected.size());
+    std::size_t longest_distance = 0;
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        if (i > 0 && i % 8 == 0 && interrupted()) {
+            if (was_interrupted) *was_interrupted = true;
+            return std::nullopt;
+        }
+        const auto start = static_cast<std::size_t>(indices.at(selected[i]->position));
+        const auto goal = static_cast<std::size_t>(indices.at(selected[i]->goal));
+        auto from_start = distancesFrom(start);
+        auto to_goal = distancesFrom(goal);
+        if (to_goal[start] < 0) {
+            if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within region\n" << std::flush;
+            return std::nullopt;
+        }
+        longest_distance = std::max(longest_distance, static_cast<std::size_t>(to_goal[start]));
+        fields.push_back({std::move(from_start), std::move(to_goal)});
+    }
+    if (!requested_horizon && longest_distance > std::numeric_limits<std::size_t>::max() / 2) {
+        throw std::overflow_error("Local full MAPF horizon is too large");
+    }
+    const auto horizon = requested_horizon ? *requested_horizon : std::max<std::size_t>(32, longest_distance * 2);
+    if (diagnostics) {
+        *diagnostics << "Local full MAPF: horizon " << horizon << ", longest individual distance "
+                     << longest_distance << '\n' << std::flush;
+    }
+    if (longest_distance > horizon) {
+        if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within horizon\n" << std::flush;
+        return std::nullopt;
+    }
+
+    if (diagnostics) *diagnostics << "Local full MAPF: building CP-SAT model\n" << std::flush;
     CpModelBuilder model;
     std::vector<std::vector<IntVar>> positions(selected.size());
     for (std::size_t i = 0; i < selected.size(); ++i) {
-        for (std::size_t t = 0; t <= horizon; ++t) {
-            positions[i].push_back(model.NewIntVar(Domain(0, static_cast<int64_t>(cells.size() - 1))));
+        if (i > 0 && i % 8 == 0 && interrupted()) {
+            if (was_interrupted) *was_interrupted = true;
+            return std::nullopt;
         }
-        model.AddEquality(positions[i][0], indices.at(selected[i]->position));
-        model.AddEquality(positions[i][horizon], indices.at(selected[i]->goal));
+        const auto start = static_cast<std::size_t>(indices.at(selected[i]->position));
+        const auto goal = static_cast<std::size_t>(indices.at(selected[i]->goal));
+        const auto& from_start = fields[i].from_start;
+        const auto& to_goal = fields[i].to_goal;
+        std::vector<std::vector<int64_t>> domains(horizon + 1);
+        for (std::size_t t = 0; t <= horizon; ++t) {
+            for (std::size_t cell = 0; cell < cells.size(); ++cell) {
+                if (from_start[cell] >= 0 && to_goal[cell] >= 0 &&
+                    static_cast<std::size_t>(from_start[cell]) <= t &&
+                    static_cast<std::size_t>(to_goal[cell]) <= horizon - t) {
+                    domains[t].push_back(static_cast<int64_t>(cell));
+                }
+            }
+            positions[i].push_back(model.NewIntVar(Domain::FromValues(domains[t])));
+        }
+        auto hint = start;
+        for (std::size_t t = 0; t <= horizon; ++t) {
+            model.AddHint(positions[i][t], static_cast<int64_t>(hint));
+            if (hint != goal) {
+                for (const auto next : adjacent[hint]) {
+                    if (to_goal[next] == to_goal[hint] - 1) {
+                        hint = static_cast<std::size_t>(next);
+                        break;
+                    }
+                }
+            }
+        }
         for (std::size_t t = 0; t < horizon; ++t) {
             auto allowed = model.AddAllowedAssignments({positions[i][t], positions[i][t + 1]});
-            for (const auto& transition : transitions) allowed.AddTuple({transition[0], transition[1]});
+            for (const auto cell : domains[t]) {
+                for (const auto next : adjacent[cell]) {
+                    if (from_start[next] >= 0 && to_goal[next] >= 0 &&
+                        static_cast<std::size_t>(from_start[next]) <= t + 1 &&
+                        static_cast<std::size_t>(to_goal[next]) <= horizon - t - 1) {
+                        allowed.AddTuple({cell, next});
+                    }
+                }
+            }
             if (prevent_immediate_return && t > 0) {
                 const BoolVar moved = model.NewBoolVar();
                 model.AddNotEqual(positions[i][t + 1], positions[i][t]).OnlyEnforceIf(moved);
@@ -142,6 +256,10 @@ std::optional<Plan> solveCycle(
         }
     }
     for (std::size_t t = 0; t <= horizon; ++t) {
+        if (t > 0 && t % 8 == 0 && interrupted()) {
+            if (was_interrupted) *was_interrupted = true;
+            return std::nullopt;
+        }
         std::vector<IntVar> occupied;
         for (const auto& path : positions) occupied.push_back(path[t]);
         model.AddAllDifferent(occupied);
@@ -156,9 +274,19 @@ std::optional<Plan> solveCycle(
         }
     }
     SatParameters parameters;
-    parameters.set_max_time_in_seconds(2.0);
+    parameters.set_max_time_in_seconds(60.0);
     parameters.set_catch_sigint_signal(false);
-    const auto response = SolveWithParameters(model.Build(), parameters);
+    const auto problem = model.Build();
+    if (interrupted()) {
+        if (was_interrupted) *was_interrupted = true;
+        return std::nullopt;
+    }
+    if (diagnostics) *diagnostics << "Local full MAPF: solving CP-SAT model (limit 60 seconds)\n" << std::flush;
+    const auto response = SolveWithParameters(problem, parameters);
+    if (diagnostics) {
+        *diagnostics << "Local full MAPF: CP-SAT status " << CpSolverStatus_Name(response.status())
+                     << ", solver wall time " << response.wall_time() << " s\n" << std::flush;
+    }
     if (response.status() != CpSolverStatus::OPTIMAL && response.status() != CpSolverStatus::FEASIBLE) {
         return std::nullopt;
     }
@@ -185,23 +313,86 @@ std::optional<Plan> solveCycle(
 
 } // namespace
 
+std::optional<Region> selectRegion(
+    const Map& map,
+    AgentCord start,
+    RegionStrategy strategy,
+    std::size_t call_count
+) {
+    if (!map.isInBounds(start) || map.isBlocked(start) || call_count == 0) {
+        return std::nullopt;
+    }
+    if (strategy == RegionStrategy::TwoCycles) {
+        return findCycle(map, start);
+    }
+    const auto maximum = std::numeric_limits<std::size_t>::max();
+    const auto radius = call_count > maximum / 5 ? maximum : call_count * 5;
+    Region region{start};
+    std::queue<std::pair<AgentCord, std::size_t>> pending;
+    pending.emplace(start, 0);
+    while (!pending.empty()) {
+        const auto [position, distance] = pending.front();
+        pending.pop();
+        if (distance == radius) continue;
+        for (const auto next : neighbors(map, position)) {
+            if (region.insert(next).second) {
+                pending.emplace(next, distance + 1);
+            }
+        }
+    }
+    return region;
+}
+
 std::optional<Plan> solve(
     const Map& map,
     const std::vector<Agent>& agents,
     const std::map<AgentId, std::set<AgentCord>>& forbidden_first_moves,
     bool prevent_immediate_return,
     const std::function<bool()>& interrupted,
-    std::size_t horizon
+    std::optional<std::size_t> horizon,
+    RegionStrategy strategy,
+    std::size_t call_count,
+    std::ostream* diagnostics,
+    bool* was_interrupted,
+    const std::set<AgentId>* candidates,
+    std::mt19937* random
 ) {
-    if (horizon == 0) return std::nullopt;
+    if (was_interrupted) *was_interrupted = false;
+    if (horizon && *horizon == 0) return std::nullopt;
     std::size_t attempts = 0;
+    std::vector<const Agent*> eligible;
     for (const auto& agent : agents) {
-        if (interrupted()) return std::nullopt;
-        if (agent.isAtGoal() || agent.stagnation() <= 10) continue;
-        const auto cycle = findCycle(map, agent.position);
-        if (!cycle) continue;
-        if (++attempts > 3) break;
-        auto plan = solveCycle(map, agents, *cycle, forbidden_first_moves, prevent_immediate_return, horizon);
+        if (candidates ? candidates->contains(agent.id) : !agent.isAtGoal()) {
+            eligible.push_back(&agent);
+        }
+    }
+    std::mt19937 local_random;
+    if (!random) {
+        local_random.seed(std::random_device{}());
+        random = &local_random;
+    }
+    std::shuffle(eligible.begin(), eligible.end(), *random);
+    for (const auto* candidate : eligible) {
+        const auto& agent = *candidate;
+        if (interrupted()) {
+            if (was_interrupted) *was_interrupted = true;
+            return std::nullopt;
+        }
+        const auto region = selectRegion(map, agent.position, strategy, call_count);
+        if (!region) {
+            if (diagnostics) *diagnostics << "Local full MAPF: no suitable region for agent " << agent.id << '\n' << std::flush;
+            continue;
+        }
+        ++attempts;
+        if (diagnostics) {
+            *diagnostics << "Local full MAPF: ";
+            if (!candidates || candidates->size() != 1) *diagnostics << "candidate " << attempts << ", ";
+            *diagnostics << "agent " << agent.id << " at (" << agent.position.first << ", "
+                         << agent.position.second << ")\n" << std::flush;
+        }
+        auto plan = solveRegion(map, agents, *region, forbidden_first_moves, prevent_immediate_return,
+                                horizon, strategy, interrupted, diagnostics, was_interrupted);
+        if (was_interrupted && *was_interrupted) return std::nullopt;
         if (plan) return plan;
     }
     return std::nullopt;

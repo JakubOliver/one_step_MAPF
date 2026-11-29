@@ -331,6 +331,63 @@ and can become outdated as agents move. Recomputing a BFS per active agent can
 be costly on large maps. The benchmark executable does not enable this recovery.
 Each recomputation logs its start, obstacle mode and number of reachable fields.
 
+With ``--full-mapf-enabled``, CSP attempts multi-step local MAPF recovery after
+three consecutive recalculations produce no reachable field for any active
+agent. Any recalculation with at least one reachable field resets this count;
+the count measures reachable fields, not whether a route actually improves or
+is followed. Without the flag, this recovery is disabled.
+
+Candidate agents are shuffled randomly and each eligible candidate is tried
+at the current radius. After a successful plan is executed, the remaining
+areas use updated agent positions. Agents newly displaced from their goals
+are added to the current sweep. An
+agent is excluded as stably at its goal only after ten consecutive completed
+steps on that goal; leaving it resets the count. Thus an agent currently at its
+goal can still be selected if it has recently moved away. This criterion applies
+only to selecting recovery candidates: the global goal count, shortest-path
+obstacles and final MAPF goals still use current positions. Random selection
+does not affect which eligible candidates are eventually tried within a completed
+sweep. Completed recovery-plan steps count toward global stagnation; if the
+threshold is reached, recomputation takes place after the sweep finishes.
+
+``--full-mapf-region`` selects the environment around one unfinished agent:
+
+* ``two-cycles`` (default) finds a corridor around a stagnant agent between two junctions and a second
+  path between them, internally disjoint from the first. The resulting cycle
+  has at most 80 cells and five agents.
+* ``growing-radius`` includes every traversable cell reachable from the agent
+  in at most 5 times the number of full MAPF recovery calls in the current run.
+  The first call uses radius 5, the second 10, and so on. The counter resets
+  for each new run. Distance is measured along traversable map cells, without
+  treating agents as walls. This strategy has no cell or agent count limit.
+
+Every agent in the selected area is included, even if already at its goal;
+other agents are frozen while the plan executes. All included agents' real
+goals must lie in the selected area. The CP-SAT model requires them to reach
+their goals while forbidding vertex and swap collisions. Its horizon is
+``max(32, 2 × longest distance)``: the longest distance is the greatest shortest
+path from an included agent to its goal within the selected area, ignoring other
+agents. The effective horizon and distance are printed before building the
+model. A goal unreachable even without other agents rejects the candidate.
+Growing the area can eventually include the whole connected map and repeatedly
+recreate the same oversized candidate; neither a larger area nor a longer horizon
+guarantees progress.
+It respects the immediate-return restriction when enabled. Each candidate has
+a 60-second solver limit; a complete sweep can take considerably longer.
+The model limits each agent's possible positions at each time using distances
+from its start and to its goal, and supplies individual shortest paths as
+solver hints; collision constraints still apply to the complete joint plan.
+Building a large model can take additional time and memory. Solving itself is
+not immediately interruptible; interruption is checked before candidates, during
+model construction, and between executed steps. Candidate logs show region size,
+agent count, goals outside the region, model construction and CP-SAT status.
+In one exploratory warehouse run, a candidate with 366 cells, 31 agents and a
+56-step horizon was killed by the operating system for exhausting memory during
+CP-SAT solving. This observation does not establish a general safe size limit.
+Memory, stagnation, and the heatmap are updated for each
+executed step. A failure only means no plan was found within these restrictions;
+it does not prove the instance unsolvable.
+
 CSP tracks each agent's best distance to its goal using the configured distance
 function. After initialization, a step that does not improve this best distance
 increments its stagnation counter; improvement resets it. An agent at its goal
@@ -372,6 +429,12 @@ best distance among the agent's valid neighboring moves. Agents already at their
 goals do not qualify. Opposite moves are excluded; waiting and other sideways
 moves remain possible. The normal vertex and swap constraints and optional
 memory restrictions still apply, so an escape is not guaranteed.
+
+Different lines can choose directions toward the same junction independently.
+In a small cross-shaped reproduction, four such lines forbid retreat while the
+junction is occupied, leaving every agent waiting despite free space farther
+out. This is an observed limitation of the rule; the directions in a particular
+run cannot be reconstructed from exported positions alone.
 
 The decision travels with agents when lines are rebuilt. A split inherits it;
 when lines with different decisions merge, the decision held by the agent with

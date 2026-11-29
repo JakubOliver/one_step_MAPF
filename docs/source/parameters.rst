@@ -78,7 +78,10 @@ CSP options
      - Treat all other agents as obstacles during the distance recomputation.
    * - ``--full-mapf-enabled``
      - Off
-     - Enable experimental multi-step recovery on a small corridor cycle.
+     - Enable experimental multi-step local MAPF recovery.
+   * - ``--full-mapf-region``
+     - ``two-cycles``; ``growing-radius``
+     - Select the area given to the multi-step solver.
 
 For details on fitness, distance and memory, see :doc:`approaches`. Corridor
 decisions and their interaction with the heatmap are described in

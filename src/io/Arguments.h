@@ -17,6 +17,7 @@ struct Arguments {
     int replan_stagnation_steps;
     bool replan_all_agents;
     bool full_mapf_enabled;
+    std::string full_mapf_region;
     int memory_size;
     int memory_penalty;
     bool prevent_immediate_return;

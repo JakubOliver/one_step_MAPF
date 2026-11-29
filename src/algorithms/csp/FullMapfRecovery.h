@@ -5,14 +5,25 @@
 #include "model/Map.h"
 
 #include <functional>
+#include <iosfwd>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <vector>
 
 namespace FullMapfRecovery {
 
 using Plan = std::map<AgentId, std::vector<AgentCord>>;
+using Region = std::set<AgentCord>;
+enum class RegionStrategy { TwoCycles, GrowingRadius };
+
+std::optional<Region> selectRegion(
+    const Map& map,
+    AgentCord start,
+    RegionStrategy strategy,
+    std::size_t call_count
+);
 
 std::optional<Plan> solve(
     const Map& map,
@@ -20,7 +31,13 @@ std::optional<Plan> solve(
     const std::map<AgentId, std::set<AgentCord>>& forbidden_first_moves,
     bool prevent_immediate_return,
     const std::function<bool()>& interrupted,
-    std::size_t horizon = 32
+    std::optional<std::size_t> horizon = std::nullopt,
+    RegionStrategy strategy = RegionStrategy::TwoCycles,
+    std::size_t call_count = 1,
+    std::ostream* diagnostics = nullptr,
+    bool* was_interrupted = nullptr,
+    const std::set<AgentId>* candidates = nullptr,
+    std::mt19937* random = nullptr
 );
 
 }

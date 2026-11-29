@@ -13,6 +13,7 @@
 #include "algorithms/csp/Fitness.h"
 #include "algorithms/csp/AntHeadmap.h"
 #include "algorithms/csp/RecoveryDistance.h"
+#include "algorithms/csp/FullMapfRecovery.h"
 #include "algorithms/csp/Grouping.h"
 #include "model/Agent.h"
 #include "algorithms/csp/MemoryAgent.h"
@@ -62,6 +63,7 @@ public:
         bool all_agents = false
     );
     void setFullMapfEnabled(bool enabled) { full_mapf_enabled = enabled; }
+    void setFullMapfRegion(FullMapfRecovery::RegionStrategy strategy) { full_mapf_region = strategy; }
 
 private:
 
@@ -77,6 +79,7 @@ private:
     std::size_t recovery_steps = 10;
     bool recovery_all_agents = false;
     bool full_mapf_enabled = false;
+    FullMapfRecovery::RegionStrategy full_mapf_region = FullMapfRecovery::RegionStrategy::TwoCycles;
 
     std::vector<AgentPath> resolve_(
         const Map& map,
