@@ -23,6 +23,7 @@ private:
 
 public:
     using FitnessFunction = Fitness::FitnessFunction;
+    enum class CorridorDecision { WholeMajority, EdgeOutward };
 
     static FitnessFunction getFitness(const std::string& name) {
         return Fitness::getFitness(name);
@@ -39,13 +40,15 @@ public:
     explicit CSP(
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
-        Fitness::DistanceFunction distance = Fitness::manhattanDistance
+        Fitness::DistanceFunction distance = Fitness::manhattanDistance,
+        CorridorDecision corridor_decision = CorridorDecision::WholeMajority
     );
     CSP(
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
         MemoryOptions memory,
-        Fitness::DistanceFunction distance = Fitness::manhattanDistance
+        Fitness::DistanceFunction distance = Fitness::manhattanDistance,
+        CorridorDecision corridor_decision = CorridorDecision::WholeMajority
     );
 
 private:
@@ -54,6 +57,7 @@ private:
     bool group_solve_interrupted = false;
     FitnessFunction fitness;
     Fitness::DistanceFunction distance;
+    CorridorDecision corridor_decision;
     MemoryOptions memory{0, 0};
 
     std::vector<AgentPath> resolve_(

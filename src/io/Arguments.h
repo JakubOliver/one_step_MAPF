@@ -12,6 +12,7 @@ struct Arguments {
     std::string algorithm;
     std::string fitness;
     std::string distance;
+    std::string agents_corridor_decision;
     int memory_size;
     int memory_penalty;
     bool prevent_immediate_return;

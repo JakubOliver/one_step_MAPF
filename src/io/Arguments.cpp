@@ -27,6 +27,9 @@ std::optional<Arguments> parseArguments(
     program.add_argument("--distance")
     .default_value("manhattan")
     .help("CSP distance: manhattan, shortest-path, lazy-bfs, lazy-astar, astar or lazy-jps");
+    program.add_argument("--agents-corridor-decision")
+    .default_value("whole-majority")
+    .help("CSP corridor direction: whole-majority or edge-outward");
     program.add_argument("--memory-size")
     .default_value(0)
     .scan<'i', int>()
@@ -69,6 +72,7 @@ std::optional<Arguments> parseArguments(
         .algorithm = program.get<std::string>("--algorithm"),
         .fitness = program.get<std::string>("--fitness"),
         .distance = program.get<std::string>("--distance"),
+        .agents_corridor_decision = program.get<std::string>("--agents-corridor-decision"),
         .memory_size = program.get<int>("--memory-size"),
         .memory_penalty = program.get<int>("--memory-penalty"),
         .prevent_immediate_return = program.get<bool>("--prevent-immediate-return"),

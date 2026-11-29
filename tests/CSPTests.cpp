@@ -881,6 +881,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(defaults->algorithm, "PriorityPlanning");
     EXPECT_EQ(defaults->fitness, "manhattan");
     EXPECT_EQ(defaults->distance, "manhattan");
+    EXPECT_EQ(defaults->agents_corridor_decision, "whole-majority");
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
     EXPECT_FALSE(defaults->prevent_immediate_return);
@@ -889,7 +890,8 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     const auto options = parseTestArguments({
         "MAPF", "map", "scenario", "--algorithm", "CSP", "--fitness", "log",
         "--distance", "shortest-path", "--memory-size", "5", "--memory-penalty", "3",
-        "--prevent-immediate-return", "--output", "paths.csv", "--validate"
+        "--prevent-immediate-return", "--agents-corridor-decision", "edge-outward",
+        "--output", "paths.csv", "--validate"
     });
     ASSERT_TRUE(options.has_value());
     EXPECT_EQ(options->map_file, "map");
@@ -897,6 +899,7 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(options->algorithm, "CSP");
     EXPECT_EQ(options->fitness, "log");
     EXPECT_EQ(options->distance, "shortest-path");
+    EXPECT_EQ(options->agents_corridor_decision, "edge-outward");
     EXPECT_EQ(options->memory_size, 5);
     EXPECT_EQ(options->memory_penalty, 3);
     EXPECT_TRUE(options->prevent_immediate_return);
@@ -937,10 +940,17 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
     ASSERT_EQ(paths.size(), 1);
     EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
 
+    arguments->agents_corridor_decision = "edge-outward";
+    EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
+
     arguments->distance = "shortest-path";
     arguments->fitness = "squared";
     EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
     arguments->distance = "unknown";
+    EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
+
+    arguments->distance = "manhattan";
+    arguments->agents_corridor_decision = "unknown";
     EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
 
     arguments->memory_size = -1;
@@ -974,6 +984,84 @@ TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {
     ASSERT_EQ(next.size(), 2);
     EXPECT_EQ(next[0].position, AgentCord(4, 0));
     EXPECT_EQ(next[1].position, AgentCord(5, 0));
+}
+
+TEST_F(CSPTest, CorridorEdgeOutwardRequiresAnOutwardEndAndBreaksTies) {
+    const Map map{.type = "test", .height = 1, .width = 7, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false},
+                      {{4, 0}, false}, {{5, 0}, false}, {{6, 0}, false}
+                  }};
+    std::vector<Agent> agents = {
+        Agent({2, 0}, {3, 0}), Agent({3, 0}, {0, 0}), Agent({4, 0}, {0, 0})
+    };
+    for (auto& agent : agents) {
+        for (int i = 0; i < 12; ++i) {
+            agent.updateStagnation(5);
+        }
+    }
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::EdgeOutward);
+
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 3);
+    for (const auto& agent : moved) {
+        EXPECT_FALSE(agent.corridor_direction);
+    }
+
+    agents[0].goal = {0, 0};
+    const auto outward = processGroup(csp, agents, map);
+    ASSERT_EQ(outward.size(), 3);
+    EXPECT_EQ(outward[0].corridor_direction, CorridorDirection::Left);
+
+    agents[2].goal = {6, 0};
+    const auto tied = processGroup(csp, agents, map);
+    ASSERT_EQ(tied.size(), 3);
+    EXPECT_EQ(tied[0].corridor_direction, CorridorDirection::Right);
+}
+
+TEST_F(CSPTest, CorridorEdgeOutwardCanOverrideMajority) {
+    const Map map{.type = "test", .height = 1, .width = 9, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
+                      {{3, 0}, false}, {{4, 0}, false}, {{5, 0}, false},
+                      {{6, 0}, false}, {{7, 0}, false}, {{8, 0}, false}
+                  }};
+    std::vector<Agent> agents = {
+        Agent({1, 0}, {8, 0}), Agent({2, 0}, {0, 0}), Agent({3, 0}, {0, 0}),
+        Agent({4, 0}, {0, 0}), Agent({5, 0}, {8, 0})
+    };
+    for (auto& agent : agents) {
+        for (int i = 0; i < 12; ++i) {
+            agent.updateStagnation(10);
+        }
+    }
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::EdgeOutward);
+
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 5);
+    EXPECT_EQ(moved[0].corridor_direction, CorridorDirection::Right);
+}
+
+TEST_F(CSPTest, CorridorEdgeOutwardUsesVerticalEnds) {
+    const Map map{.type = "test", .height = 6, .width = 1, .map = {
+                      {{0, 0}, false}, {{0, 1}, false}, {{0, 2}, false},
+                      {{0, 3}, false}, {{0, 4}, false}, {{0, 5}, false}
+                  }};
+    std::vector<Agent> agents = {Agent({0, 2}, {0, 3}), Agent({0, 3}, {0, 5})};
+    for (auto& agent : agents) {
+        for (int i = 0; i < 12; ++i) {
+            agent.updateStagnation(5);
+        }
+    }
+    CSP csp(CSP::getFitness("manhattan"), [] { return false; },
+        Fitness::manhattanDistance, CSP::CorridorDecision::EdgeOutward);
+
+    const auto moved = processGroup(csp, agents, map);
+
+    ASSERT_EQ(moved.size(), 2);
+    EXPECT_EQ(moved[0].corridor_direction, CorridorDirection::Down);
 }
 
 TEST_F(CSPTest, VerticalCorridorUsesUpOnTieAndRejectsSwaps) {

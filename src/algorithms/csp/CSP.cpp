@@ -39,11 +39,13 @@ CSP::CSP(std::function<bool()> interruption_requested)
 CSP::CSP(
     FitnessFunction fitness,
     std::function<bool()> interruption_requested,
-    Fitness::DistanceFunction distance
+    Fitness::DistanceFunction distance,
+    CorridorDecision corridor_decision
 )
     : interruption_requested(std::move(interruption_requested)),
     fitness(std::move(fitness)),
-    distance(std::move(distance)) {
+    distance(std::move(distance)),
+    corridor_decision(corridor_decision) {
     if (!this->fitness) {
         throw std::invalid_argument(
             "CSP fitness function must be provided"
@@ -64,8 +66,9 @@ CSP::CSP(
     FitnessFunction fitness,
     std::function<bool()> interruption_requested,
     MemoryOptions memory,
-    Fitness::DistanceFunction distance
-) : CSP(std::move(fitness), std::move(interruption_requested), std::move(distance)) {
+    Fitness::DistanceFunction distance,
+    CorridorDecision corridor_decision
+) : CSP(std::move(fitness), std::move(interruption_requested), std::move(distance), corridor_decision) {
     if ((memory.capacity == 0 && (!memory.prevent_immediate_return || memory.penalty != 0)) ||
         (memory.capacity > 0 && memory.penalty <= 0)) {
         throw std::invalid_argument("Invalid CSP memory configuration");
@@ -99,7 +102,11 @@ CorridorDirection opposite(CorridorDirection direction) {
 }
 
 template<typename AgentType>
-std::optional<CorridorDirection> corridorDirection(const Group<AgentType>& group, const Map& map) {
+std::optional<CorridorDirection> corridorDirection(
+    const Group<AgentType>& group,
+    const Map& map,
+    CSP::CorridorDecision decision
+) {
     if (!group.xInCorridor(map, 45)) {
         return std::nullopt;
     }
@@ -138,6 +145,33 @@ std::optional<CorridorDirection> corridorDirection(const Group<AgentType>& group
         return std::nullopt;
     }
 
+    if (decision == CSP::CorridorDecision::EdgeOutward) {
+        const auto coordinate = [is_horizontal](const AgentCord& pos) {
+            return is_horizontal ? pos.first : pos.second;
+        };
+        auto [first, last] = std::minmax_element(group.agents.begin(), group.agents.end(),
+            [&](const auto& a, const auto& b) {
+                return coordinate(a.position) < coordinate(b.position);
+            });
+        const auto minimum = coordinate(first->position);
+        const auto maximum = coordinate(last->position);
+        bool toward_min = false;
+        bool toward_max = false;
+        for (const auto& agent : group.agents) {
+            const auto position = coordinate(agent.position);
+            const auto goal = coordinate(agent.goal);
+            toward_min |= position == minimum && goal < position;
+            toward_max |= position == maximum && goal > position;
+        }
+        if (!toward_min && !toward_max) {
+            return std::nullopt;
+        }
+        if (is_horizontal) {
+            return toward_max ? CorridorDirection::Right : CorridorDirection::Left;
+        }
+        return toward_min ? CorridorDirection::Up : CorridorDirection::Down;
+    }
+
     std::array<std::size_t, 4> votes{};
     for (const auto& agent : group.agents) {
         if (is_horizontal && agent.goal.first != agent.position.first) {
@@ -162,7 +196,7 @@ std::vector<AgentType> CSP::processGroupTyped(
 ) {
     const auto& agents = group.agents;
     group_solve_interrupted = false;
-    const auto corridor_direction = corridorDirection(group, map);
+    const auto corridor_direction = corridorDirection(group, map, corridor_decision);
 
     if (std::all_of(agents.begin(), agents.end(), [](const auto& agent) {
             return agent.isAtGoal();

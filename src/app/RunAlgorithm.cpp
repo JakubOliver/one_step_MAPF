@@ -22,6 +22,14 @@ std::vector<AgentPath> runAlgorithm(
     }
 
     InterruptHandler interrupt_handler;
+    CSP::CorridorDecision corridor_decision;
+    if (arguments.agents_corridor_decision == "whole-majority") {
+        corridor_decision = CSP::CorridorDecision::WholeMajority;
+    } else if (arguments.agents_corridor_decision == "edge-outward") {
+        corridor_decision = CSP::CorridorDecision::EdgeOutward;
+    } else {
+        throw std::invalid_argument("Unknown CSP corridor decision: " + arguments.agents_corridor_decision);
+    }
     if (arguments.memory_size < 0 || arguments.memory_penalty <= 0) {
         throw std::invalid_argument(
             "Memory size must be non-negative and memory penalty must be positive"
@@ -50,7 +58,7 @@ std::vector<AgentPath> runAlgorithm(
         return interrupt_handler.wasInterrupted();
     };
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
-        return CSP(std::move(fitness), interrupted, std::move(distance)).resolve(map, scenarios);
+        return CSP(std::move(fitness), interrupted, std::move(distance), corridor_decision).resolve(map, scenarios);
     }
 
     return CSP(
@@ -61,7 +69,8 @@ std::vector<AgentPath> runAlgorithm(
             arguments.memory_size == 0 ? 0 : arguments.memory_penalty,
             arguments.prevent_immediate_return
         },
-        std::move(distance)
+        std::move(distance),
+        corridor_decision
     ).resolve(map, scenarios);
 }
 
