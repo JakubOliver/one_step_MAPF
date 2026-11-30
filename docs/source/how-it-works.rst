@@ -314,3 +314,55 @@ therefore move work into the solving phase. JPS can skip symmetric positions
 in point searches, but this does not automatically produce a complete distance
 field. The experimental JPS implementation still needs the verification tracked
 in `issue #33 <https://github.com/JakubOliver/one_step_MAPF/issues/33>`_.
+
+Stagnation and straight corridors
+---------------------------------
+
+CSP tracks each agent's best distance to its goal using the configured distance
+function. After initialization, a step that does not improve this best distance
+increments its stagnation counter; improvement resets it. An agent at its goal
+is not counted as stagnant, and leaving a goal resets its baseline. An active
+agent is considered stagnant after more than ten such steps. The group percentage
+uses only agents outside their goals; an entirely finished group is not stagnant.
+
+A cell is considered a corridor cell when both neighbors above and below it,
+or both neighbors to its left and right, are walls or outside the map. A corner
+with two adjacent walls alone does not qualify. Within each collision group,
+agents on the same straight corridor line are grouped into connected subgroups.
+Agents at most two cells apart belong to the same line if the cells between them
+are also corridor cells. Agents outside those lines remain in the collision
+group but do not inherit its corridor direction. A line can start a decision
+when it has at least two agents, at least 80% of its active agents are stagnant,
+and at least 80% occupy straight cells open in both directions along the axis.
+Corners, dead ends and mixed orientations do not initiate this rule. The former
+45% threshold for the entire collision group is no longer used.
+
+The ``--agents-corridor-decision`` option selects how a new direction is chosen:
+
+* ``whole-majority`` (default): each agent votes according to the sign of its
+  goal displacement along the axis; agents with no displacement abstain.
+* ``edge-outward``: only agents at either extreme along the axis are considered.
+  An extreme supports a direction only if its goal lies outward from the group.
+  If neither extreme supports an outward direction, no direction is selected.
+  If multiple agents share an extreme, any one of them may support that side.
+
+For both strategies, ties use the order up, right, down, left. Existing decisions
+are retained before a new decision is considered. Goal coordinates are used,
+so the selected direction does not necessarily follow a shortest path around
+obstacles. CSP first maximizes goal-directed sideways escapes, then moves in the
+selected direction, and finally minimizes the usual fitness, including the
+heatmap penalty when enabled. The heatmap therefore cannot override the
+directional priority or permit an opposite move. A sideways move
+qualifies when it improves the configured goal distance and is tied for the
+best distance among the agent's valid neighboring moves. Agents already at their
+goals do not qualify. Opposite moves are excluded; waiting and other sideways
+moves remain possible. The normal vertex and swap constraints and optional
+memory restrictions still apply, so an escape is not guaranteed.
+
+The decision travels with agents when lines are rebuilt. A split inherits it;
+when lines with different decisions merge, the decision held by the agent with
+the lowest ID wins. An agent outside a straight corridor line loses its decision
+on the next step. Agents outside a line remain subject to collision constraints
+and may still have to move to make room. This local rule does not guarantee escape or solve
+unsolvable instances. In particular, L-shaped corridors need a path-aware rule
+for updating the agreed direction and distance at bends; this remains future work.
