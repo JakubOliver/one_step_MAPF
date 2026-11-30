@@ -14,6 +14,19 @@ std::vector<AgentPath> runAlgorithm(
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
+    if (arguments.full_mapf_objective != "goal" && arguments.full_mapf_objective != "minimize" &&
+        arguments.full_mapf_objective != "minimaze") {
+        throw std::invalid_argument("Unknown full MAPF objective: " + arguments.full_mapf_objective);
+    }
+    if (arguments.full_mapf_horizon < 0) {
+        throw std::invalid_argument("Full MAPF horizon must be non-negative");
+    }
+    if (arguments.full_mapf_region != "two-cycles" && arguments.full_mapf_region != "growing-radius") {
+        throw std::invalid_argument("Unknown full MAPF region: " + arguments.full_mapf_region);
+    }
+    if (arguments.full_mapf_enabled && arguments.algorithm != "CSP") {
+        throw std::invalid_argument("--full-mapf-enabled is only supported with --algorithm CSP");
+    }
     if (!arguments.heatmap.empty() && arguments.heatmap != "ants") {
         throw std::invalid_argument("Unknown heatmap: " + arguments.heatmap);
     }
@@ -65,7 +78,12 @@ std::vector<AgentPath> runAlgorithm(
     } else {
         throw std::invalid_argument("Unknown CSP distance: " + distance_name);
     }
+    auto terminal_fitness = fitness;
     auto recovery = std::make_shared<RecoveryDistance>(distance);
+    const auto region = arguments.full_mapf_region == "growing-radius"
+        ? FullMapfRecovery::RegionStrategy::GrowingRadius : FullMapfRecovery::RegionStrategy::TwoCycles;
+    const auto objective = arguments.full_mapf_objective == "goal"
+        ? FullMapfRecovery::Objective::Goal : FullMapfRecovery::Objective::Minimize;
     const Fitness::DistanceFunction fitness_distance = [recovery](const Agent& agent) {
         return recovery->distance(agent);
     };
@@ -78,6 +96,11 @@ std::vector<AgentPath> runAlgorithm(
             arguments.heatmap == "ants");
         solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
             arguments.replan_all_agents);
+        solver.setFullMapfEnabled(arguments.full_mapf_enabled);
+        solver.setFullMapfRegion(region);
+        solver.setFullMapfObjective(objective);
+        solver.setFullMapfHorizon(static_cast<std::size_t>(arguments.full_mapf_horizon));
+        solver.setFullMapfFitness(std::move(terminal_fitness));
         return solver.resolve(map, scenarios);
     }
 
@@ -95,6 +118,11 @@ std::vector<AgentPath> runAlgorithm(
     );
     solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
         arguments.replan_all_agents);
+    solver.setFullMapfEnabled(arguments.full_mapf_enabled);
+    solver.setFullMapfRegion(region);
+    solver.setFullMapfObjective(objective);
+    solver.setFullMapfHorizon(static_cast<std::size_t>(arguments.full_mapf_horizon));
+    solver.setFullMapfFitness(std::move(terminal_fitness));
     return solver.resolve(map, scenarios);
 }
 

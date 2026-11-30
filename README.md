@@ -85,6 +85,13 @@ Corridor decisions are disabled by default. Use `--agents-corridor-decision
 whole-majority` for a group vote or `--agents-corridor-decision edge-outward`
 to prefer an outward direction wanted by an agent at an end of the group.
 
+`--full-mapf-enabled` enables experimental multi-step recovery on a small
+corridor cycle after three unsuccessful distance recalculations. See the
+documentation for its limits.
+Use `--full-mapf-objective minimize` to seek an improved terminal fitness
+instead of requiring every agent to reach its goal; `--full-mapf-horizon N`
+sets the planning horizon.
+
 Set `--distance shortest-path` to use precomputed distances around static
 obstacles with any fitness; `--distance manhattan` is the default. The
 shortest-path option rejects scenarios whose start cannot reach its goal;
