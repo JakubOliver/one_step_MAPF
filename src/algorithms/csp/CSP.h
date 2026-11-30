@@ -7,11 +7,13 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
 #include "algorithms/csp/Fitness.h"
 #include "algorithms/csp/AntHeadmap.h"
+#include "algorithms/csp/RecoveryDistance.h"
 #include "algorithms/csp/Grouping.h"
 #include "model/Agent.h"
 #include "algorithms/csp/MemoryAgent.h"
@@ -25,7 +27,7 @@ private:
 
 public:
     using FitnessFunction = Fitness::FitnessFunction;
-    enum class CorridorDecision { WholeMajority, EdgeOutward };
+    enum class CorridorDecision { Disabled, WholeMajority, EdgeOutward };
 
     static FitnessFunction getFitness(const std::string& name) {
         return Fitness::getFitness(name);
@@ -43,7 +45,7 @@ public:
         FitnessFunction fitness,
         std::function<bool()> interruption_requested,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
-        CorridorDecision corridor_decision = CorridorDecision::WholeMajority,
+        CorridorDecision corridor_decision = CorridorDecision::Disabled,
         bool ant_headmap = false
     );
     CSP(
@@ -51,8 +53,14 @@ public:
         std::function<bool()> interruption_requested,
         MemoryOptions memory,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
-        CorridorDecision corridor_decision = CorridorDecision::WholeMajority,
+        CorridorDecision corridor_decision = CorridorDecision::Disabled,
         bool ant_headmap = false
+    );
+
+    void setRecoveryDistance(
+        std::shared_ptr<RecoveryDistance> recovery,
+        std::size_t stagnation_steps = 10,
+        bool all_agents = false
     );
 
 private:
@@ -65,6 +73,9 @@ private:
     bool ant_headmap_enabled = false;
     std::optional<AntHeadmap> headmap;
     MemoryOptions memory{0, 0};
+    std::shared_ptr<RecoveryDistance> recovery;
+    std::size_t recovery_steps = 10;
+    bool recovery_all_agents = false;
 
     std::vector<AgentPath> resolve_(
         const Map& map,

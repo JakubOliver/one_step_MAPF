@@ -14,6 +14,8 @@ struct Arguments {
     std::string distance;
     std::string heatmap;
     std::string agents_corridor_decision;
+    int replan_stagnation_steps;
+    bool replan_all_agents;
     int memory_size;
     int memory_penalty;
     bool prevent_immediate_return;

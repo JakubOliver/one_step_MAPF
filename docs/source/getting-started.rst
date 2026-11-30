@@ -22,6 +22,7 @@ not available:
 
 The command-line executable accepts a map file and a scenario file. The
 ``--visualize`` option is available when visualization support was enabled.
+See :doc:`parameters` for the complete list of command-line options.
 
 Input and output
 ----------------

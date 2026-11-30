@@ -36,6 +36,19 @@ CSP::CSP(std::function<bool()> interruption_requested)
     : CSP(getFitness("manhattan"), std::move(interruption_requested)) {
 }
 
+void CSP::setRecoveryDistance(
+    std::shared_ptr<RecoveryDistance> recovery,
+    std::size_t stagnation_steps,
+    bool all_agents
+) {
+    if (!recovery || stagnation_steps == 0) {
+        throw std::invalid_argument("Recovery requires a distance and a positive stagnation threshold");
+    }
+    this->recovery = std::move(recovery);
+    recovery_steps = stagnation_steps;
+    recovery_all_agents = all_agents;
+}
+
 CSP::CSP(
     FitnessFunction fitness,
     std::function<bool()> interruption_requested,
@@ -196,6 +209,9 @@ std::vector<std::optional<CorridorDirection>> corridorDirections(
 ) {
     const auto& agents = group.agents;
     std::vector<std::optional<CorridorDirection>> result(agents.size());
+    if (decision == CSP::CorridorDecision::Disabled) {
+        return result;
+    }
     std::vector<int> axes(agents.size(), 0);
     std::vector<std::size_t> parent(agents.size());
     for (std::size_t i = 0; i < agents.size(); ++i) {
@@ -628,6 +644,9 @@ std::vector<AgentPath>CSP::resolve_(
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
+    if (recovery) {
+        recovery->clear();
+    }
     headmap.reset();
     if (ant_headmap_enabled) {
         headmap.emplace();
@@ -685,6 +704,10 @@ std::vector<AgentPath> CSP::resolveTyped(
 
     //visited_configurations.insert(get_configuration());
     std::size_t iteration = 0;
+    std::size_t stagnant_steps = 0;
+    auto best_goals = std::count_if(agents.begin(), agents.end(), [](const auto& entry) {
+        return entry.second.isAtGoal();
+    });
 
     while (
         !std::all_of(
@@ -759,6 +782,29 @@ std::vector<AgentPath> CSP::resolveTyped(
                 return agent.second.isAtGoal();
             }
         );
+
+        if (recovery) {
+            if (agents_at_goal > best_goals) {
+                best_goals = agents_at_goal;
+                stagnant_steps = 0;
+            } else if (++stagnant_steps >= recovery_steps) {
+                std::vector<Agent> current_agents;
+                current_agents.reserve(agents.size());
+                for (const auto& [position, agent] : agents) {
+                    current_agents.push_back(agent);
+                }
+                const auto active = agents.size() - static_cast<std::size_t>(agents_at_goal);
+                std::cout << "CSP iteration " << iteration << ": recalculating shortest paths after "
+                          << recovery_steps << " steps without a new maximum of agents at goal (obstacles: "
+                          << (recovery_all_agents ? "all other agents" : "agents at goal") << ")\n"
+                          << std::flush;
+                const auto rerouted = recovery->recompute(map, current_agents, recovery_all_agents);
+                std::cout << "CSP iteration " << iteration << ": shortest-path recalculation finished; "
+                          << rerouted << '/' << active << " active agents have a reachable path, "
+                          << active - rerouted << " use their original distance\n";
+                stagnant_steps = 0;
+            }
+        }
 
         std::cout << "CSP iteration " << iteration << ": "
                   << agents_at_goal << '/' << agents.size()
