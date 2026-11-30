@@ -36,7 +36,8 @@ std::vector<AgentPath> runAlgorithm(
     } else if (arguments.agents_corridor_decision == "edge-outward") {
         corridor_decision = CSP::CorridorDecision::EdgeOutward;
     } else {
-        throw std::invalid_argument("Unknown CSP corridor decision: " + arguments.agents_corridor_decision);
+        throw std::invalid_argument("Unknown CSP corridor decision: " +
+            arguments.agents_corridor_decision);
     }
     if (arguments.memory_size < 0 || arguments.memory_penalty <= 0) {
         throw std::invalid_argument(
@@ -75,8 +76,9 @@ std::vector<AgentPath> runAlgorithm(
     };
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
         CSP solver(std::move(fitness), interrupted, std::move(distance), corridor_decision,
-            arguments.heatmap == "ants");
-        solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
+                   arguments.heatmap == "ants");
+        solver.setRecoveryDistance(recovery,
+            static_cast<std::size_t>(arguments.replan_stagnation_steps),
             arguments.replan_all_agents);
         return solver.resolve(map, scenarios);
     }
@@ -93,7 +95,8 @@ std::vector<AgentPath> runAlgorithm(
         corridor_decision,
         arguments.heatmap == "ants"
     );
-    solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
+    solver.setRecoveryDistance(recovery,
+        static_cast<std::size_t>(arguments.replan_stagnation_steps),
         arguments.replan_all_agents);
     return solver.resolve(map, scenarios);
 }

@@ -67,7 +67,8 @@ std::optional<Arguments> parseArguments(
 
         const auto& heatmap = program.get<std::string>("--heatmap");
         if (!heatmap.empty() && heatmap != "ants") {
-            throw std::invalid_argument("Unknown heatmap: " + heatmap + ". Available heatmaps: ants");
+            throw std::invalid_argument("Unknown heatmap: " + heatmap +
+                ". Available heatmaps: ants");
         }
         if (!heatmap.empty() && program.get<std::string>("--algorithm") != "CSP") {
             throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");

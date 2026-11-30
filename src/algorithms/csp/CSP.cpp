@@ -42,7 +42,8 @@ void CSP::setRecoveryDistance(
     bool all_agents
 ) {
     if (!recovery || stagnation_steps == 0) {
-        throw std::invalid_argument("Recovery requires a distance and a positive stagnation threshold");
+        throw std::invalid_argument(
+            "Recovery requires a distance and a positive stagnation threshold");
     }
     this->recovery = std::move(recovery);
     recovery_steps = stagnation_steps;
@@ -84,7 +85,8 @@ CSP::CSP(
     Fitness::DistanceFunction distance,
     CorridorDecision corridor_decision,
     bool ant_headmap
-) : CSP(std::move(fitness), std::move(interruption_requested), std::move(distance), corridor_decision, ant_headmap) {
+) : CSP(std::move(fitness), std::move(interruption_requested), std::move(distance),
+        corridor_decision, ant_headmap) {
     if ((memory.capacity == 0 && (!memory.prevent_immediate_return || memory.penalty != 0)) ||
         (memory.capacity > 0 && memory.penalty <= 0)) {
         throw std::invalid_argument("Invalid CSP memory configuration");
@@ -281,8 +283,11 @@ std::vector<AgentType> CSP::processGroupTyped(
     const auto& agents = group.agents;
     group_solve_interrupted = false;
     const auto corridor_directions = corridorDirections(group, map, corridor_decision);
-    const bool has_corridor_direction = std::any_of(corridor_directions.begin(), corridor_directions.end(),
-        [](const auto& direction) { return direction.has_value(); });
+    const bool has_corridor_direction = std::any_of(corridor_directions.begin(),
+        corridor_directions.end(),
+        [](const auto& direction) {
+            return direction.has_value();
+        });
 
     if (std::all_of(agents.begin(), agents.end(), [](const auto& agent) {
             return agent.isAtGoal();
@@ -337,7 +342,8 @@ std::vector<AgentType> CSP::processGroupTyped(
         return cost;
     };
 
-    auto escape_positions = [&](const AgentType& agent, std::optional<CorridorDirection> corridor_direction) {
+    auto escape_positions = [&](const AgentType& agent,
+                                std::optional<CorridorDirection> corridor_direction) {
         std::vector<AgentCord> result;
         if (!corridor_direction || agent.isAtGoal()) {
             return result;
@@ -399,10 +405,11 @@ std::vector<AgentType> CSP::processGroupTyped(
             const bool best_forward = corridor_direction && movesInDirection(agent.position,
                 best_position, *corridor_direction);
             const bool escape = std::find(escapes.begin(), escapes.end(), pos) != escapes.end();
-            const bool best_escape = std::find(escapes.begin(), escapes.end(), best_position) != escapes.end();
+            const bool best_escape = std::find(escapes.begin(), escapes.end(),
+                best_position) != escapes.end();
             if (!found_candidate || (escape && !best_escape) ||
                 (escape == best_escape && ((forward && !best_forward) ||
-                (forward == best_forward && cost < best_cost)))) {
+                                           (forward == best_forward && cost < best_cost)))) {
                 best_position = pos;
                 best_cost = cost;
                 found_candidate = true;
@@ -706,8 +713,8 @@ std::vector<AgentPath> CSP::resolveTyped(
     std::size_t iteration = 0;
     std::size_t stagnant_steps = 0;
     auto best_goals = std::count_if(agents.begin(), agents.end(), [](const auto& entry) {
-        return entry.second.isAtGoal();
-    });
+            return entry.second.isAtGoal();
+        });
 
     while (
         !std::all_of(
@@ -794,12 +801,15 @@ std::vector<AgentPath> CSP::resolveTyped(
                     current_agents.push_back(agent);
                 }
                 const auto active = agents.size() - static_cast<std::size_t>(agents_at_goal);
-                std::cout << "CSP iteration " << iteration << ": recalculating shortest paths after "
-                          << recovery_steps << " steps without a new maximum of agents at goal (obstacles: "
+                std::cout << "CSP iteration " << iteration <<
+                    ": recalculating shortest paths after "
+                          << recovery_steps <<
+                    " steps without a new maximum of agents at goal (obstacles: "
                           << (recovery_all_agents ? "all other agents" : "agents at goal") << ")\n"
                           << std::flush;
                 const auto rerouted = recovery->recompute(map, current_agents, recovery_all_agents);
-                std::cout << "CSP iteration " << iteration << ": shortest-path recalculation finished; "
+                std::cout << "CSP iteration " << iteration <<
+                    ": shortest-path recalculation finished; "
                           << rerouted << '/' << active << " active agents have a reachable path, "
                           << active - rerouted << " use their original distance\n";
                 stagnant_steps = 0;
