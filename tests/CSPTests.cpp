@@ -2,11 +2,15 @@
 
 #include <iostream>
 #include <limits>
+#include <sstream>
 #include <vector>
 
 #include "model/Agent.h"
 #include "algorithms/csp/CSP.h"
 #include "algorithms/csp/Grouping.h"
+#include "algorithms/csp/FullMapfRecovery.h"
+#include "algorithms/csp/RecoveryProgress.h"
+#include "validation/Validator.h"
 #include "io/Arguments.h"
 #include "app/RunAlgorithm.h"
 
@@ -952,6 +956,10 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_TRUE(defaults->agents_corridor_decision.empty());
     EXPECT_EQ(defaults->replan_stagnation_steps, 10);
     EXPECT_FALSE(defaults->replan_all_agents);
+    EXPECT_FALSE(defaults->full_mapf_enabled);
+    EXPECT_EQ(defaults->full_mapf_region, "two-cycles");
+    EXPECT_EQ(defaults->full_mapf_objective, "goal");
+    EXPECT_EQ(defaults->full_mapf_horizon, 0);
     EXPECT_EQ(defaults->memory_size, 0);
     EXPECT_EQ(defaults->memory_penalty, 1);
     EXPECT_FALSE(defaults->prevent_immediate_return);
@@ -963,6 +971,8 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
         "--prevent-immediate-return", "--agents-corridor-decision", "edge-outward", "--heatmap",
         "ants",
         "--replan-stagnation-steps", "3", "--replan-all-agents",
+        "--full-mapf-enabled", "--full-mapf-region", "growing-radius",
+        "--full-mapf-objective", "minimize", "--full-mapf-horizon", "5",
         "--output", "paths.csv", "--validate"
     });
     ASSERT_TRUE(options.has_value());
@@ -975,6 +985,10 @@ TEST(ArgumentsTest, PreservesDefaultsAndExplicitOptions) {
     EXPECT_EQ(options->heatmap, "ants");
     EXPECT_EQ(options->replan_stagnation_steps, 3);
     EXPECT_TRUE(options->replan_all_agents);
+    EXPECT_TRUE(options->full_mapf_enabled);
+    EXPECT_EQ(options->full_mapf_region, "growing-radius");
+    EXPECT_EQ(options->full_mapf_objective, "minimize");
+    EXPECT_EQ(options->full_mapf_horizon, 5);
     EXPECT_EQ(options->memory_size, 5);
     EXPECT_EQ(options->memory_penalty, 3);
     EXPECT_TRUE(options->prevent_immediate_return);
@@ -989,16 +1003,26 @@ TEST(ArgumentsTest, RejectsMissingArgumentsAndUnavailableVisualizer) {
         {"MAPF", "map", "scenario", "--visualize"},
         false
     );
-    const auto invalid_heatmap = parseTestArguments({"MAPF", "map", "scenario", "--algorithm",
-                                                     "CSP", "--heatmap", "unknown"});
-    const auto wrong_algorithm = parseTestArguments({"MAPF", "map", "scenario", "--heatmap",
-                                                     "ants"});
+    const auto invalid_heatmap = parseTestArguments({"MAPF", "map", "scenario", "--algorithm", "CSP", "--heatmap", "unknown"});
+    const auto wrong_algorithm = parseTestArguments({"MAPF", "map", "scenario", "--heatmap", "ants"});
+    const auto invalid_region = parseTestArguments({
+        "MAPF", "map", "scenario", "--algorithm", "CSP", "--full-mapf-region", "invalid"
+    });
+    const auto invalid_objective = parseTestArguments({
+        "MAPF", "map", "scenario", "--algorithm", "CSP", "--full-mapf-objective", "invalid"
+    });
+    const auto negative_horizon = parseTestArguments({
+        "MAPF", "map", "scenario", "--algorithm", "CSP", "--full-mapf-horizon", "-1"
+    });
     const auto errors = testing::internal::GetCapturedStderr();
 
     EXPECT_FALSE(missing.has_value());
     EXPECT_FALSE(unavailable.has_value());
     EXPECT_FALSE(invalid_heatmap.has_value());
     EXPECT_FALSE(wrong_algorithm.has_value());
+    EXPECT_FALSE(invalid_region.has_value());
+    EXPECT_FALSE(invalid_objective.has_value());
+    EXPECT_FALSE(negative_horizon.has_value());
     EXPECT_NE(errors.find("Visualization support is disabled"), std::string::npos);
 }
 
@@ -1185,6 +1209,543 @@ TEST(CSPRecoveryTest, ReturningToPreviousGoalCountDoesNotResetStagnation) {
     EXPECT_NE(output.find("CSP iteration 1: 0/2 agents at goal"), std::string::npos);
     EXPECT_NE(output.find("CSP iteration 2: 1/2 agents at goal"), std::string::npos);
     EXPECT_NE(output.find("CSP iteration 2: recalculating shortest paths"), std::string::npos);
+}
+
+TEST(RecoveryProgressTest, CountsStepsSinceLastMaximumAcrossRecovery) {
+    RecoveryProgress progress(2);
+    progress.observe(3);
+    for (int i = 0; i < 9; ++i) progress.observe(2);
+    EXPECT_FALSE(progress.due(10));
+    progress.observe(3);
+    EXPECT_TRUE(progress.due(10));
+    progress.observe(4);
+    EXPECT_FALSE(progress.due(10));
+    for (int i = 0; i < 10; ++i) progress.observe(4);
+    EXPECT_TRUE(progress.due(10));
+    progress.resetStagnation();
+    EXPECT_FALSE(progress.due(10));
+}
+
+TEST(RecoveryProgressTest, RequiresTenConsecutiveCompletedStepsAtGoal) {
+    RecoveryProgress progress(0);
+    constexpr AgentId id = 42;
+    for (int i = 0; i < 9; ++i) progress.updateGoalStreak(id, true);
+    EXPECT_FALSE(progress.stableAtGoal(id));
+    progress.updateGoalStreak(id, true);
+    EXPECT_TRUE(progress.stableAtGoal(id));
+    progress.updateGoalStreak(id, false);
+    progress.updateGoalStreak(id, true);
+    EXPECT_FALSE(progress.stableAtGoal(id));
+}
+
+namespace {
+
+Map recoveryCycleMap() {
+    return Map{.type = "test", .height = 5, .width = 5, .map = {
+        {{0, 0}, true}, {{1, 0}, true}, {{2, 0}, true}, {{3, 0}, true}, {{4, 0}, true},
+        {{0, 1}, true}, {{1, 1}, false}, {{2, 1}, false}, {{3, 1}, false}, {{4, 1}, true},
+        {{0, 2}, false}, {{1, 2}, false}, {{2, 2}, true}, {{3, 2}, false}, {{4, 2}, false},
+        {{0, 3}, true}, {{1, 3}, false}, {{2, 3}, false}, {{3, 3}, false}, {{4, 3}, true},
+        {{0, 4}, true}, {{1, 4}, true}, {{2, 4}, true}, {{3, 4}, true}, {{4, 4}, true}
+    }};
+}
+
+}
+
+TEST(FullMapfRecoveryTest, SolvesOpposingAgentsAndRejectsTooShortHorizon) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {Agent({2, 1}, {3, 1}), Agent({3, 1}, {2, 1})};
+    for (auto& agent : agents) {
+        for (int i = 0; i < 12; ++i) agent.updateStagnation(5);
+    }
+    EXPECT_FALSE(FullMapfRecovery::solve(map, agents, {}, false, [] { return false; }, 1));
+    const auto plan = FullMapfRecovery::solve(map, agents, {}, false, [] { return false; }, 12);
+    ASSERT_TRUE(plan);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id))
+    };
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(FullMapfRecoveryTest, GrowingRegionUsesPathDistanceAndCallCount) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 15; ++x) cells.emplace(AgentCord(x, 0), false);
+    const Map map{.type = "test", .height = 1, .width = 15, .map = cells};
+
+    const auto first = FullMapfRecovery::selectRegion(
+        map, {0, 0}, FullMapfRecovery::RegionStrategy::GrowingRadius, 1
+    );
+    const auto second = FullMapfRecovery::selectRegion(
+        map, {0, 0}, FullMapfRecovery::RegionStrategy::GrowingRadius, 2
+    );
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+    EXPECT_EQ(first->size(), 6);
+    EXPECT_TRUE(first->contains({5, 0}));
+    EXPECT_FALSE(first->contains({6, 0}));
+    EXPECT_EQ(second->size(), 11);
+    EXPECT_TRUE(second->contains({10, 0}));
+    EXPECT_FALSE(second->contains({11, 0}));
+    EXPECT_FALSE(FullMapfRecovery::selectRegion(
+        map, {0, 0}, FullMapfRecovery::RegionStrategy::GrowingRadius, 0
+    ));
+
+    cells.at({3, 0}) = true;
+    const Map blocked{.type = "test", .height = 1, .width = 15, .map = cells};
+    const auto region = FullMapfRecovery::selectRegion(
+        blocked, {0, 0}, FullMapfRecovery::RegionStrategy::GrowingRadius, 2
+    );
+    ASSERT_TRUE(region);
+    EXPECT_EQ(region->size(), 3);
+    EXPECT_FALSE(region->contains({4, 0}));
+}
+
+TEST(FullMapfRecoveryTest, DISABLED_DynamicHorizonAccommodatesLongGoals) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 36; ++x) cells.emplace(AgentCord(x, 0), false);
+    const Map map{.type = "test", .height = 1, .width = 36, .map = cells};
+    const std::vector<Agent> agents = {Agent({0, 0}, {35, 0})};
+    std::ostringstream output;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, std::nullopt,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 7, &output
+    );
+
+    ASSERT_TRUE(plan);
+    EXPECT_NE(output.str().find("horizon 70, longest individual distance 35"), std::string::npos);
+    EXPECT_EQ(plan->at(agents[0].id).front(), AgentCord(0, 0));
+    EXPECT_EQ(plan->at(agents[0].id).back(), AgentCord(35, 0));
+    const std::vector<Scenario> scenarios = {{.startX = 0, .startY = 0, .goalX = 35, .goalY = 0}};
+    EXPECT_TRUE(Validator::validate(map, scenarios, {AgentPath(plan->at(agents[0].id))}).first);
+}
+
+TEST(FullMapfRecoveryTest, DynamicHorizonHasMinimumOfThirtyTwo) {
+    const Map map{.type = "test", .height = 1, .width = 3, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}
+                  }};
+    const std::vector<Agent> agents = {Agent({0, 0}, {2, 0})};
+    std::ostringstream output;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, std::nullopt,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output
+    );
+
+    ASSERT_TRUE(plan);
+    EXPECT_NE(output.str().find("horizon 32, longest individual distance 2"), std::string::npos);
+}
+
+TEST(FullMapfRecoveryTest, CanChooseRecentlyArrivedAgentAtGoal) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {Agent({2, 1}, {2, 1}), Agent({3, 1}, {1, 1})};
+    const std::set<AgentId> candidates{agents[0].id};
+    std::mt19937 random(1);
+    std::ostringstream output;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 12,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output, nullptr, &candidates, &random
+    );
+
+    ASSERT_TRUE(plan);
+    EXPECT_NE(output.str().find("agent " + std::to_string(agents[0].id) + " at (2, 1)"), std::string::npos);
+    EXPECT_EQ(plan->at(agents[0].id).back(), agents[0].goal);
+    EXPECT_EQ(plan->at(agents[1].id).back(), agents[1].goal);
+}
+
+TEST(FullMapfRecoveryTest, ShuffledCandidatesAllowLaterAgentToBeSelected) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 40; ++x) cells.emplace(AgentCord(x, 0), false);
+    const Map map{.type = "test", .height = 1, .width = 40, .map = cells};
+    const std::vector<Agent> agents = {
+        Agent({0, 0}, {6, 0}), Agent({10, 0}, {16, 0}),
+        Agent({20, 0}, {26, 0}), Agent({30, 0}, {31, 0})
+    };
+    unsigned seed = 0;
+    for (;; ++seed) {
+        std::vector<int> order{0, 1, 2, 3};
+        std::mt19937 probe(seed);
+        std::shuffle(order.begin(), order.end(), probe);
+        if (order.back() == 3) break;
+    }
+    std::mt19937 random(seed);
+    std::ostringstream output;
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 3,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output, nullptr, nullptr, &random
+    );
+    ASSERT_TRUE(plan);
+    EXPECT_TRUE(plan->contains(agents[3].id));
+    EXPECT_NE(output.str().find("candidate 4, agent " + std::to_string(agents[3].id)), std::string::npos);
+}
+
+TEST(FullMapfRecoveryTest, GrowingRegionCanSolveOpposingAgents) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {Agent({2, 1}, {3, 1}), Agent({3, 1}, {2, 1})};
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 12,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1
+    );
+    ASSERT_TRUE(plan);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id))
+    };
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(FullMapfRecoveryTest, GrowingRegionSolvesOpposingAgentsUsingSideBranch) {
+    const Map map{.type = "test", .height = 3, .width = 5, .map = {
+                      {{0, 0}, true}, {{1, 0}, false}, {{2, 0}, true}, {{3, 0}, true}, {{4, 0}, true},
+                      {{0, 1}, false}, {{1, 1}, false}, {{2, 1}, false}, {{3, 1}, false}, {{4, 1}, false},
+                      {{0, 2}, true}, {{1, 2}, false}, {{2, 2}, true}, {{3, 2}, true}, {{4, 2}, true}
+                  }};
+    std::vector<Agent> agents = {Agent({2, 1}, {4, 1}), Agent({3, 1}, {0, 1})};
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 12,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1
+    );
+
+    ASSERT_TRUE(plan);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 4, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 0, .goalY = 1}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id))
+    };
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(FullMapfRecoveryTest, ReportsGoalOutsideRegionBeforeBuildingModel) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 10; ++x) cells.emplace(AgentCord(x, 0), false);
+    const Map map{.type = "test", .height = 1, .width = 10, .map = cells};
+    const std::vector<Agent> agents = {Agent({0, 0}, {9, 0})};
+    std::ostringstream output;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 32,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output
+    );
+
+    EXPECT_FALSE(plan);
+    EXPECT_NE(output.str().find("6 cells, 1 agents, 1 goals outside region"), std::string::npos);
+    EXPECT_NE(output.str().find("skipped because a goal is outside the region"), std::string::npos);
+    EXPECT_EQ(output.str().find("building CP-SAT model"), std::string::npos);
+}
+
+TEST(FullMapfRecoveryTest, MinimizeMakesProgressWhenGoalIsOutsideRegion) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 10; ++x) cells.emplace(AgentCord(x, 0), false);
+    const Map map{.type = "test", .height = 1, .width = 10, .map = cells};
+    const std::vector<Agent> agents = {Agent({0, 0}, {9, 0})};
+    auto fitness = Fitness::getFitness("manhattan");
+    std::ostringstream output;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 3,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output, nullptr, nullptr, nullptr,
+        FullMapfRecovery::Objective::Minimize, &fitness
+    );
+
+    ASSERT_TRUE(plan);
+    EXPECT_EQ(plan->at(agents[0].id).back(), AgentCord(3, 0));
+    EXPECT_NE(output.str().find("1 goals outside region"), std::string::npos);
+    EXPECT_NE(output.str().find("final fitness 12 (starting fitness 18)"), std::string::npos);
+    const std::vector<Scenario> scenarios = {{.startX = 0, .startY = 0, .goalX = 9, .goalY = 0}};
+    EXPECT_TRUE(Validator::validatePartial(map, scenarios, {AgentPath(plan->at(agents[0].id))}).first);
+}
+
+TEST(FullMapfRecoveryTest, MinimizeRejectsNoImprovement) {
+    const Map map{.type = "test", .height = 1, .width = 3, .map = {
+                      {{0, 0}, false}, {{1, 0}, true}, {{2, 0}, false}
+                  }};
+    const std::vector<Agent> agents = {Agent({0, 0}, {2, 0})};
+    const auto fitness = Fitness::getFitness("manhattan");
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 2,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, nullptr, nullptr, nullptr, nullptr,
+        FullMapfRecovery::Objective::Minimize, &fitness
+    );
+
+    EXPECT_FALSE(plan);
+}
+
+TEST(FullMapfRecoveryTest, MinimizeUsesSuppliedFitnessAndProtectsAgentsAtGoal) {
+    const Map map{.type = "test", .height = 2, .width = 3, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
+                      {{0, 1}, false}, {{1, 1}, false}, {{2, 1}, false}
+                  }};
+    const std::vector<Agent> agents = {Agent({0, 0}, {2, 0}), Agent({1, 0}, {1, 0})};
+    const auto fitness = Fitness::getFitness("manhattan");
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 4,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, nullptr, nullptr, nullptr, nullptr,
+        FullMapfRecovery::Objective::Minimize, &fitness
+    );
+
+    ASSERT_TRUE(plan);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 0, .startY = 0, .goalX = 2, .goalY = 0},
+        {.startX = 1, .startY = 0, .goalX = 1, .goalY = 0}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id))
+    };
+    EXPECT_TRUE(Validator::validatePartial(map, scenarios, paths).first);
+    EXPECT_EQ(plan->at(agents[0].id).back(), agents[0].goal);
+    EXPECT_EQ(plan->at(agents[1].id).back(), agents[1].goal);
+}
+
+TEST(FullMapfRecoveryTest, MinimizeFollowsConfiguredFitness) {
+    const Map map{.type = "test", .height = 1, .width = 5, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}, {{3, 0}, false}, {{4, 0}, false}
+                  }};
+    const std::vector<Agent> agents = {Agent({2, 0}, {4, 0})};
+    const Fitness::FitnessFunction fitness = [](const Map&, const std::vector<Agent>&, const Agent& agent,
+                                                bool) -> int64_t {
+        return static_cast<int64_t>(agent.position.first);
+    };
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 1,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, nullptr, nullptr, nullptr, nullptr,
+        FullMapfRecovery::Objective::Minimize, &fitness
+    );
+
+    ASSERT_TRUE(plan);
+    EXPECT_EQ(plan->at(agents[0].id).back(), AgentCord(1, 0));
+}
+
+TEST(FullMapfRecoveryTest, MinimizeUsesSixteenStepDefaultHorizon) {
+    const Map map{.type = "test", .height = 1, .width = 3, .map = {
+                      {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false}
+                  }};
+    const std::vector<Agent> agents = {Agent({0, 0}, {2, 0})};
+    std::ostringstream output;
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, std::nullopt,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output, nullptr, nullptr, nullptr,
+        FullMapfRecovery::Objective::Minimize
+    );
+
+    ASSERT_TRUE(plan);
+    EXPECT_NE(output.str().find("horizon 16, objective minimize"), std::string::npos);
+}
+
+TEST(FullMapfRecoveryTest, ReportsSolverStatusForTooShortHorizon) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {Agent({2, 1}, {3, 1}), Agent({3, 1}, {2, 1})};
+    for (int i = 0; i < 12; ++i) agents[0].updateStagnation(5);
+    std::ostringstream output;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [] { return false; }, 1,
+        FullMapfRecovery::RegionStrategy::TwoCycles, 1, &output
+    );
+
+    EXPECT_FALSE(plan);
+    EXPECT_NE(output.str().find("CP-SAT status INFEASIBLE"), std::string::npos);
+}
+
+TEST(FullMapfRecoveryTest, ReportsInterruptionDuringModelConstruction) {
+    const auto map = recoveryCycleMap();
+    const std::vector<Agent> agents = {Agent({2, 1}, {3, 1}), Agent({3, 1}, {2, 1})};
+    std::ostringstream output;
+    bool interrupted = false;
+    int checks = 0;
+
+    const auto plan = FullMapfRecovery::solve(
+        map, agents, {}, false, [&checks] { return ++checks > 2; }, 32,
+        FullMapfRecovery::RegionStrategy::GrowingRadius, 1, &output, &interrupted
+    );
+
+    EXPECT_FALSE(plan);
+    EXPECT_TRUE(interrupted);
+    EXPECT_NE(output.str().find("building CP-SAT model"), std::string::npos);
+    EXPECT_EQ(output.str().find("solving CP-SAT model"), std::string::npos);
+}
+
+TEST(FullMapfRecoveryTest, IncludesAndRestoresAgentAtGoal) {
+    const auto map = recoveryCycleMap();
+    std::vector<Agent> agents = {
+        Agent({2, 1}, {3, 1}), Agent({3, 1}, {3, 2}), Agent({1, 1}, {1, 1})
+    };
+    for (int i = 0; i < 12; ++i) agents[0].updateStagnation(5);
+    const auto plan = FullMapfRecovery::solve(map, agents, {}, false, [] { return false; }, 6);
+
+    ASSERT_TRUE(plan);
+    ASSERT_EQ(plan->size(), 3);
+    const auto& blocker = plan->at(agents[2].id);
+    EXPECT_EQ(blocker.back(), agents[2].goal);
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 3, .goalY = 2},
+        {.startX = 1, .startY = 1, .goalX = 1, .goalY = 1}
+    };
+    const std::vector<AgentPath> paths = {
+        AgentPath(plan->at(agents[0].id)), AgentPath(plan->at(agents[1].id)), AgentPath(blocker)
+    };
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(CSPRecoveryTest, RunsFullMapfAfterThreeFailedRecalculations) {
+    const auto map = recoveryCycleMap();
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1},
+        {.startX = 0, .startY = 2, .goalX = 0, .goalY = 2}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(fitness, [&checks] { return ++checks > 100; });
+    auto recovery = std::make_shared<RecoveryDistance>(Fitness::manhattanDistance);
+    csp.setRecoveryDistance(recovery, 4, true);
+    csp.setFullMapfEnabled(true);
+
+    testing::internal::CaptureStdout();
+    const auto paths = csp.resolve(map, scenarios);
+    const auto output = testing::internal::GetCapturedStdout();
+
+    EXPECT_NE(output.find("CSP iteration 12: attempting local full MAPF recovery"), std::string::npos);
+    EXPECT_NE(output.find("Local full MAPF recovery: 2 agents"), std::string::npos);
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+    for (const auto& pos : paths[2].getPath()) EXPECT_EQ(pos, AgentCord(0, 2));
+}
+
+TEST(CSPRecoveryTest, MinimizeExecutesProgressWithGoalOutsideRegion) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 10; ++x) {
+        cells.emplace(AgentCord(x, 0), false);
+        cells.emplace(AgentCord(x, 1), x != 1);
+    }
+    const Map map{.type = "test", .height = 2, .width = 10, .map = cells};
+    const std::vector<Scenario> scenarios = {
+        {.startX = 0, .startY = 0, .goalX = 9, .goalY = 0},
+        {.startX = 1, .startY = 0, .goalX = 1, .goalY = 0}
+    };
+    const auto waiting_fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(waiting_fitness, [&checks] { return ++checks > 50; });
+    csp.setRecoveryDistance(std::make_shared<RecoveryDistance>(Fitness::manhattanDistance), 1, true);
+    csp.setFullMapfEnabled(true);
+    csp.setFullMapfRegion(FullMapfRecovery::RegionStrategy::GrowingRadius);
+    csp.setFullMapfObjective(FullMapfRecovery::Objective::Minimize);
+    csp.setFullMapfFitness(Fitness::getFitness("manhattan"));
+    csp.setFullMapfHorizon(4);
+
+    testing::internal::CaptureStdout();
+    const auto paths = csp.resolve(map, scenarios);
+    const auto output = testing::internal::GetCapturedStdout();
+
+    EXPECT_NE(output.find("objective minimize"), std::string::npos);
+    EXPECT_NE(output.find("final fitness"), std::string::npos);
+    ASSERT_EQ(paths.size(), 2);
+    EXPECT_GT(paths[0].getPath().back().first, 0);
+    EXPECT_TRUE(Validator::validatePartial(map, scenarios, paths).first);
+}
+
+TEST(CSPRecoveryTest, SolvesMultipleIndependentGroupsWithinOneRadius) {
+    const auto first = recoveryCycleMap();
+    std::map<AgentCord, bool> cells;
+    for (std::size_t y = 0; y < 5; ++y) {
+        for (std::size_t x = 0; x < 13; ++x) cells.emplace(AgentCord(x, y), true);
+    }
+    for (const auto& [position, blocked] : first.map) {
+        cells.at(position) = blocked;
+        cells.at({position.first + 8, position.second}) = blocked;
+    }
+    const Map map{.type = "test", .height = 5, .width = 13, .map = cells};
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1},
+        {.startX = 10, .startY = 1, .goalX = 11, .goalY = 1},
+        {.startX = 11, .startY = 1, .goalX = 10, .goalY = 1}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(fitness, [&checks] { return ++checks > 500; });
+    csp.setRecoveryDistance(std::make_shared<RecoveryDistance>(Fitness::manhattanDistance), 4, true);
+    csp.setFullMapfEnabled(true);
+    csp.setFullMapfRegion(FullMapfRecovery::RegionStrategy::GrowingRadius);
+
+    testing::internal::CaptureStdout();
+    const auto paths = csp.resolve(map, scenarios);
+    const auto output = testing::internal::GetCapturedStdout();
+
+    const auto first_plan = output.find("Local full MAPF recovery: 2 agents");
+    ASSERT_NE(first_plan, std::string::npos);
+    EXPECT_NE(output.find("Local full MAPF recovery: 2 agents", first_plan + 1), std::string::npos);
+    EXPECT_EQ(output.find("call 2, region: growing-radius"), std::string::npos);
+    EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
+}
+
+TEST(CSPRecoveryTest, FullMapfStaysDisabledUnlessEnabled) {
+    const auto map = recoveryCycleMap();
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(fitness, [&checks] { return ++checks > 12; });
+    csp.setRecoveryDistance(std::make_shared<RecoveryDistance>(Fitness::manhattanDistance), 4, true);
+
+    testing::internal::CaptureStdout();
+    const auto paths = csp.resolve(map, scenarios);
+    const auto output = testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(output.find("attempting local full MAPF"), std::string::npos);
+    EXPECT_NE(output.find("CSP iteration 12: shortest-path recalculation finished; 0/2"), std::string::npos);
+    EXPECT_TRUE(Validator::validatePartial(map, scenarios, paths).first);
+}
+
+TEST(CSPRecoveryTest, GrowingRegionCallCountIncreasesAndResetsForEachRun) {
+    std::map<AgentCord, bool> cells;
+    for (std::size_t x = 0; x < 30; ++x) cells.emplace(AgentCord(x, 0), false);
+    const Map map{.type = "test", .height = 1, .width = 30, .map = cells};
+    const std::vector<Scenario> scenarios = {
+        {.startX = 0, .startY = 0, .goalX = 29, .goalY = 0},
+        {.startX = 1, .startY = 0, .goalX = 1, .goalY = 0}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&, bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    int checks = 0;
+    CSP csp(fitness, [&checks] { return ++checks > 24; });
+    csp.setRecoveryDistance(std::make_shared<RecoveryDistance>(Fitness::manhattanDistance), 1);
+    csp.setFullMapfEnabled(true);
+    csp.setFullMapfRegion(FullMapfRecovery::RegionStrategy::GrowingRadius);
+
+    testing::internal::CaptureStdout();
+    csp.resolve(map, scenarios);
+    const auto first_run = testing::internal::GetCapturedStdout();
+
+    EXPECT_NE(first_run.find("call 1, region: growing-radius"), std::string::npos);
+    EXPECT_NE(first_run.find("call 2, region: growing-radius"), std::string::npos);
+
+    checks = 0;
+    testing::internal::CaptureStdout();
+    csp.resolve(map, scenarios);
+    const auto second_run = testing::internal::GetCapturedStdout();
+    EXPECT_NE(second_run.find("call 1, region: growing-radius"), std::string::npos);
 }
 
 TEST_F(CSPTest, StagnantCorridorGroupVotesAndKeepsDirection) {

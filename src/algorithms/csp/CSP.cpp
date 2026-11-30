@@ -5,6 +5,8 @@
 #include "algorithms/csp/CSP.h"
 
 #include "algorithms/csp/Grouping.h"
+#include "algorithms/csp/FullMapfRecovery.h"
+#include "algorithms/csp/RecoveryProgress.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -711,10 +713,13 @@ std::vector<AgentPath> CSP::resolveTyped(
 
     //visited_configurations.insert(get_configuration());
     std::size_t iteration = 0;
-    std::size_t stagnant_steps = 0;
-    auto best_goals = std::count_if(agents.begin(), agents.end(), [](const auto& entry) {
+    std::size_t unsuccessful_replans = 0;
+    std::size_t full_mapf_calls = 0;
+    const auto initial_goals = std::count_if(agents.begin(), agents.end(), [](const auto& entry) {
             return entry.second.isAtGoal();
         });
+    RecoveryProgress progress(static_cast<std::size_t>(initial_goals));
+    std::mt19937 recovery_random(std::random_device{}());
 
     while (
         !std::all_of(
@@ -730,35 +735,222 @@ std::vector<AgentPath> CSP::resolveTyped(
             break;
         }
 
-        const auto groups = grouping.getGroups(agents, map);
-        std::map<AgentCord, AgentType> updated_agents;
-        std::map<AgentCord, std::size_t> updated_agent_indices;
         bool iteration_interrupted = false;
+        if (!recovery || !progress.due(recovery_steps)) {
+            const auto groups = grouping.getGroups(agents, map);
+            std::map<AgentCord, AgentType> updated_agents;
+            std::map<AgentCord, std::size_t> updated_agent_indices;
 
-        for (const auto& group : groups) {
-            const auto processed_group = processGroupTyped<AgentType, PreventImmediateReturn>(
-                group,
-                map
-            );
+            for (const auto& group : groups) {
+                const auto processed_group = processGroupTyped<AgentType, PreventImmediateReturn>(
+                    group,
+                    map
+                );
 
-            if (group_solve_interrupted) {
-                iteration_interrupted = true;
+                if (group_solve_interrupted) {
+                    iteration_interrupted = true;
+                    break;
+                }
+
+                for (std::size_t i = 0; i < group.agents.size(); ++i) {
+                    const auto agent_index = agent_indices.at(group.agents[i].position);
+                    auto processed_agent = processed_group[i];
+                    processed_agent.updateStagnation(
+                        distance(processed_agent),
+                        group.agents[i].isAtGoal() && !processed_agent.isAtGoal()
+                    );
+
+                    const auto [agent_it, inserted] = updated_agents.emplace(
+                        processed_agent.position,
+                        processed_agent
+                    );
+                    updated_agent_indices.emplace(agent_it->first, agent_index);
+                }
+            }
+
+            if (iteration_interrupted) {
+                std::cerr << "CSP interrupted; returning paths computed so far\n";
                 break;
             }
 
-            for (std::size_t i = 0; i < group.agents.size(); ++i) {
-                const auto agent_index = agent_indices.at(group.agents[i].position);
-                auto processed_agent = processed_group[i];
-                processed_agent.updateStagnation(
-                    distance(processed_agent),
-                    group.agents[i].isAtGoal() && !processed_agent.isAtGoal()
-                );
+            if (headmap) {
+                headmap->evaporate();
+                for (const auto& [position, agent] : updated_agents) {
+                    headmap->add(agent);
+                }
+            }
 
-                const auto [agent_it, inserted] = updated_agents.emplace(
-                    processed_agent.position,
-                    processed_agent
-                );
-                updated_agent_indices.emplace(agent_it->first, agent_index);
+            agents = std::move(updated_agents);
+            agent_indices = std::move(updated_agent_indices);
+
+            for (const auto& [position, agent] : agents) {
+                progress.updateGoalStreak(agent.id, agent.isAtGoal());
+            }
+
+            for (const auto& [position, agent_index] : agent_indices) {
+                paths[agent_index].push_back(position);
+            }
+
+            iteration++;
+            const auto agents_at_goal = std::count_if(
+                agents.begin(),
+                agents.end(),
+                [](const auto& agent) {
+                    return agent.second.isAtGoal();
+                }
+            );
+
+            std::cout << "CSP iteration " << iteration << ": "
+                      << agents_at_goal << '/' << agents.size()
+                      << " agents at goal\n";
+
+            if (recovery) progress.observe(static_cast<std::size_t>(agents_at_goal));
+        }
+
+        if (recovery && progress.due(recovery_steps)) {
+            std::vector<Agent> current_agents;
+            current_agents.reserve(agents.size());
+            for (const auto& [position, agent] : agents) {
+                current_agents.push_back(agent);
+            }
+            const auto agents_at_goal = std::count_if(agents.begin(), agents.end(),
+                [](const auto& entry) {
+                    return entry.second.isAtGoal();
+                });
+            const auto active = agents.size() - static_cast<std::size_t>(agents_at_goal);
+            std::cout << "CSP iteration " << iteration << ": recalculating shortest paths after "
+                      << recovery_steps <<
+                " steps without a new maximum of agents at goal (obstacles: "
+                      << (recovery_all_agents ? "all other agents" : "agents at goal") << ")\n"
+                      << std::flush;
+            const auto rerouted = recovery->recompute(map, current_agents, recovery_all_agents);
+            std::cout << "CSP iteration " << iteration << ": shortest-path recalculation finished; "
+                      << rerouted << '/' << active << " active agents have a reachable path, "
+                      << active - rerouted << " use their original distance\n";
+            progress.resetStagnation();
+            unsuccessful_replans = rerouted == 0 ? unsuccessful_replans + 1 : 0;
+            if (full_mapf_enabled && unsuccessful_replans >= 3) {
+                unsuccessful_replans = 0;
+                if (full_mapf_calls < std::numeric_limits<std::size_t>::max()) ++full_mapf_calls;
+                std::cout << "CSP iteration " << iteration <<
+                    ": attempting local full MAPF recovery"
+                          << " (call " << full_mapf_calls << ", region: "
+                          << (full_mapf_region == FullMapfRecovery::RegionStrategy::TwoCycles
+                              ? "two-cycles" : "growing-radius") << ")\n" << std::flush;
+                std::vector<AgentId> candidates;
+                for (const auto& agent : current_agents) {
+                    if (!progress.stableAtGoal(agent.id)) candidates.push_back(agent.id);
+                }
+                std::shuffle(candidates.begin(), candidates.end(), recovery_random);
+                std::set<AgentId> scheduled(candidates.begin(), candidates.end());
+                for (std::size_t candidate_index = 0; candidate_index < candidates.size();
+                     ++candidate_index) {
+                    const auto candidate = candidates[candidate_index];
+                    if (interruption_requested()) {
+                        iteration_interrupted = true;
+                        break;
+                    }
+                    if (progress.stableAtGoal(candidate) || std::all_of(agents.begin(),
+                        agents.end(), [](const auto& entry) {
+                            return entry.second.isAtGoal();
+                        })) {
+                        continue;
+                    }
+
+                    std::vector<Agent> snapshot;
+                    snapshot.reserve(agents.size());
+                    std::map<AgentId, std::set<AgentCord>> forbidden_first_moves;
+                    for (const auto& [position, agent] : agents) {
+                        snapshot.push_back(agent);
+                        if constexpr (PreventImmediateReturn) {
+                            for (const auto next : agent.getMoveTo()) {
+                                if (agent.isImmediateReturn(next)) {
+                                    forbidden_first_moves[agent.id].insert(next);
+                                }
+                            }
+                        }
+                    }
+                    bool full_mapf_interrupted = false;
+                    const std::set<AgentId> eligible{candidate};
+                    std::cout << "Local full MAPF: checking candidate " << candidate_index + 1
+                              << '/' << candidates.size() << " (agent " << candidate << ")\n" <<
+                        std::flush;
+                    const auto plan = FullMapfRecovery::solve(
+                        map, snapshot, forbidden_first_moves, PreventImmediateReturn,
+                        interruption_requested,
+                        full_mapf_horizon > 0 ? std::optional<std::size_t>(full_mapf_horizon)
+                            : (full_mapf_objective == FullMapfRecovery::Objective::Minimize
+                                ? std::optional<std::size_t>(16) : std::nullopt),
+                        full_mapf_region, full_mapf_calls, &std::cout, &full_mapf_interrupted,
+                        &eligible, &recovery_random, full_mapf_objective,
+                        full_mapf_fitness ? &*full_mapf_fitness : &fitness
+                    );
+                    if (full_mapf_interrupted) {
+                        iteration_interrupted = true;
+                        break;
+                    } else if (!plan) {
+                        std::cout << "Local full MAPF recovery found no plan for candidate " <<
+                            candidate << " within its limits\n";
+                    } else {
+                        const auto plan_steps = plan->begin()->second.size() - 1;
+                        std::cout << "Local full MAPF recovery: " << plan->size() << " agents, "
+                                  << plan_steps << " steps\n";
+                        recovery->clear();
+                        for (std::size_t step = 1; step <= plan_steps; ++step) {
+                            if (interruption_requested()) {
+                                iteration_interrupted = true;
+                                break;
+                            }
+                            std::map<AgentCord, AgentType> next_agents;
+                            std::map<AgentCord, std::size_t> next_indices;
+                            for (const auto& [position, agent] : agents) {
+                                auto next_agent = agent;
+                                const auto planned = plan->find(agent.id);
+                                const auto next = planned ==
+                                    plan->end() ? position : planned->second[step];
+                                if constexpr (std::is_same_v<AgentType, MemoryAgent>) {
+                                    next_agent.moveTo(next);
+                                } else {
+                                    next_agent.position = next;
+                                }
+                                if (planned != plan->end()) next_agent.corridor_direction.reset();
+                                next_agent.updateStagnation(distance(next_agent),
+                                    agent.isAtGoal() && !next_agent.isAtGoal());
+                                next_indices.emplace(next, agent_indices.at(position));
+                                next_agents.emplace(next, std::move(next_agent));
+                            }
+                            if (headmap) {
+                                headmap->evaporate();
+                                for (const auto& [position,
+                                                  agent] : next_agents) headmap->add(agent);
+                            }
+                            agents = std::move(next_agents);
+                            agent_indices = std::move(next_indices);
+                            for (const auto& [position, agent] : agents) {
+                                progress.updateGoalStreak(agent.id, agent.isAtGoal());
+                            }
+                            for (const auto& [position,
+                                              index] :
+                                 agent_indices) paths[index].push_back(position);
+                            ++iteration;
+                            const auto current_goals = std::count_if(agents.begin(), agents.end(),
+                                [](const auto& entry) {
+                                    return entry.second.isAtGoal();
+                                });
+                            progress.observe(static_cast<std::size_t>(current_goals));
+                            std::cout << "CSP iteration " << iteration << ": " << current_goals <<
+                                '/'
+                                      << agents.size() << " agents at goal (local recovery)\n";
+                        }
+                        if (iteration_interrupted) break;
+                        for (const auto& [position, agent] : agents) {
+                            if (!progress.stableAtGoal(agent.id) &&
+                                scheduled.insert(agent.id).second) {
+                                candidates.push_back(agent.id);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -767,58 +959,6 @@ std::vector<AgentPath> CSP::resolveTyped(
             break;
         }
 
-        if (headmap) {
-            headmap->evaporate();
-            for (const auto& [position, agent] : updated_agents) {
-                headmap->add(agent);
-            }
-        }
-
-        agents = std::move(updated_agents);
-        agent_indices = std::move(updated_agent_indices);
-
-        for (const auto& [position, agent_index] : agent_indices) {
-            paths[agent_index].push_back(position);
-        }
-
-        iteration++;
-        const auto agents_at_goal = std::count_if(
-            agents.begin(),
-            agents.end(),
-            [](const auto& agent) {
-                return agent.second.isAtGoal();
-            }
-        );
-
-        if (recovery) {
-            if (agents_at_goal > best_goals) {
-                best_goals = agents_at_goal;
-                stagnant_steps = 0;
-            } else if (++stagnant_steps >= recovery_steps) {
-                std::vector<Agent> current_agents;
-                current_agents.reserve(agents.size());
-                for (const auto& [position, agent] : agents) {
-                    current_agents.push_back(agent);
-                }
-                const auto active = agents.size() - static_cast<std::size_t>(agents_at_goal);
-                std::cout << "CSP iteration " << iteration <<
-                    ": recalculating shortest paths after "
-                          << recovery_steps <<
-                    " steps without a new maximum of agents at goal (obstacles: "
-                          << (recovery_all_agents ? "all other agents" : "agents at goal") << ")\n"
-                          << std::flush;
-                const auto rerouted = recovery->recompute(map, current_agents, recovery_all_agents);
-                std::cout << "CSP iteration " << iteration <<
-                    ": shortest-path recalculation finished; "
-                          << rerouted << '/' << active << " active agents have a reachable path, "
-                          << active - rerouted << " use their original distance\n";
-                stagnant_steps = 0;
-            }
-        }
-
-        std::cout << "CSP iteration " << iteration << ": "
-                  << agents_at_goal << '/' << agents.size()
-                  << " agents at goal\n";
     }
 
     std::vector<AgentPath> agent_paths;
