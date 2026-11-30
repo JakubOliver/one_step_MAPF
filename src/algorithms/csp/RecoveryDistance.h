@@ -15,7 +15,12 @@ public:
 
     void clear() { fields.clear(); }
 
-    std::size_t recompute(const Map& map, const std::vector<Agent>& agents, bool all_agents = false) {
+    std::size_t recompute(
+        const Map& map,
+        const std::vector<Agent>& agents,
+        bool all_agents = false
+                                                                                                   )
+    {
         fields.clear();
         width = map.width;
         height = map.height;

@@ -81,13 +81,16 @@ std::optional<Arguments> parseArguments(
 
         const auto& heatmap = program.get<std::string>("--heatmap");
         if (!heatmap.empty() && heatmap != "ants") {
-            throw std::invalid_argument("Unknown heatmap: " + heatmap + ". Available heatmaps: ants");
+            throw std::invalid_argument("Unknown heatmap: " + heatmap +
+                ". Available heatmaps: ants");
         }
         if (!heatmap.empty() && program.get<std::string>("--algorithm") != "CSP") {
             throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
         }
-        if (program.get<bool>("--full-mapf-enabled") && program.get<std::string>("--algorithm") != "CSP") {
-            throw std::invalid_argument("--full-mapf-enabled is only supported with --algorithm CSP");
+        if (program.get<bool>("--full-mapf-enabled") &&
+            program.get<std::string>("--algorithm") != "CSP") {
+            throw std::invalid_argument(
+                "--full-mapf-enabled is only supported with --algorithm CSP");
         }
         const auto& region = program.get<std::string>("--full-mapf-region");
         if (region != "two-cycles" && region != "growing-radius") {

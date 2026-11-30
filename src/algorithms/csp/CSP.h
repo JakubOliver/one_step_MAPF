@@ -65,8 +65,12 @@ public:
         bool all_agents = false
     );
     void setFullMapfEnabled(bool enabled) { full_mapf_enabled = enabled; }
-    void setFullMapfRegion(FullMapfRecovery::RegionStrategy strategy) { full_mapf_region = strategy; }
-    void setFullMapfObjective(FullMapfRecovery::Objective objective) { full_mapf_objective = objective; }
+    void setFullMapfRegion(FullMapfRecovery::RegionStrategy strategy) {
+        full_mapf_region = strategy;
+    }
+    void setFullMapfObjective(FullMapfRecovery::Objective objective) {
+        full_mapf_objective = objective;
+    }
     void setFullMapfHorizon(std::size_t horizon) { full_mapf_horizon = horizon; }
     void setFullMapfFitness(FitnessFunction value) { full_mapf_fitness = std::move(value); }
 

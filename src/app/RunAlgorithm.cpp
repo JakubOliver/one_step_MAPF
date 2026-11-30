@@ -16,12 +16,14 @@ std::vector<AgentPath> runAlgorithm(
 ) {
     if (arguments.full_mapf_objective != "goal" && arguments.full_mapf_objective != "minimize" &&
         arguments.full_mapf_objective != "minimaze") {
-        throw std::invalid_argument("Unknown full MAPF objective: " + arguments.full_mapf_objective);
+        throw std::invalid_argument("Unknown full MAPF objective: " +
+            arguments.full_mapf_objective);
     }
     if (arguments.full_mapf_horizon < 0) {
         throw std::invalid_argument("Full MAPF horizon must be non-negative");
     }
-    if (arguments.full_mapf_region != "two-cycles" && arguments.full_mapf_region != "growing-radius") {
+    if (arguments.full_mapf_region != "two-cycles" &&
+        arguments.full_mapf_region != "growing-radius") {
         throw std::invalid_argument("Unknown full MAPF region: " + arguments.full_mapf_region);
     }
     if (arguments.full_mapf_enabled && arguments.algorithm != "CSP") {
@@ -49,7 +51,8 @@ std::vector<AgentPath> runAlgorithm(
     } else if (arguments.agents_corridor_decision == "edge-outward") {
         corridor_decision = CSP::CorridorDecision::EdgeOutward;
     } else {
-        throw std::invalid_argument("Unknown CSP corridor decision: " + arguments.agents_corridor_decision);
+        throw std::invalid_argument("Unknown CSP corridor decision: " +
+            arguments.agents_corridor_decision);
     }
     if (arguments.memory_size < 0 || arguments.memory_penalty <= 0) {
         throw std::invalid_argument(
@@ -81,7 +84,8 @@ std::vector<AgentPath> runAlgorithm(
     auto terminal_fitness = fitness;
     auto recovery = std::make_shared<RecoveryDistance>(distance);
     const auto region = arguments.full_mapf_region == "growing-radius"
-        ? FullMapfRecovery::RegionStrategy::GrowingRadius : FullMapfRecovery::RegionStrategy::TwoCycles;
+        ? FullMapfRecovery::RegionStrategy::GrowingRadius :
+        FullMapfRecovery::RegionStrategy::TwoCycles;
     const auto objective = arguments.full_mapf_objective == "goal"
         ? FullMapfRecovery::Objective::Goal : FullMapfRecovery::Objective::Minimize;
     const Fitness::DistanceFunction fitness_distance = [recovery](const Agent& agent) {
@@ -93,8 +97,9 @@ std::vector<AgentPath> runAlgorithm(
     };
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
         CSP solver(std::move(fitness), interrupted, std::move(distance), corridor_decision,
-            arguments.heatmap == "ants");
-        solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
+                   arguments.heatmap == "ants");
+        solver.setRecoveryDistance(recovery,
+            static_cast<std::size_t>(arguments.replan_stagnation_steps),
             arguments.replan_all_agents);
         solver.setFullMapfEnabled(arguments.full_mapf_enabled);
         solver.setFullMapfRegion(region);
@@ -116,7 +121,8 @@ std::vector<AgentPath> runAlgorithm(
         corridor_decision,
         arguments.heatmap == "ants"
     );
-    solver.setRecoveryDistance(recovery, static_cast<std::size_t>(arguments.replan_stagnation_steps),
+    solver.setRecoveryDistance(recovery,
+        static_cast<std::size_t>(arguments.replan_stagnation_steps),
         arguments.replan_all_agents);
     solver.setFullMapfEnabled(arguments.full_mapf_enabled);
     solver.setFullMapfRegion(region);

@@ -115,21 +115,26 @@ std::optional<Plan> solveRegion(
     }
     if (diagnostics) {
         *diagnostics << "Local full MAPF candidate: " << region.size() << " cells, "
-                     << selected.size() << " agents, " << outside_goals << " goals outside region\n" << std::flush;
+                     << selected.size() << " agents, " << outside_goals <<
+            " goals outside region\n" << std::flush;
     }
     if (outside_goals > 0 && objective_mode == Objective::Goal) {
-        if (diagnostics) *diagnostics << "Local full MAPF: skipped because a goal is outside the region\n" << std::flush;
+        if (diagnostics) *diagnostics <<
+                "Local full MAPF: skipped because a goal is outside the region\n" << std::flush;
         return std::nullopt;
     }
     if (selected.empty() || (strategy == RegionStrategy::TwoCycles &&
-        (selected.size() < 2 || selected.size() > max_agents))) {
-        if (diagnostics) *diagnostics << "Local full MAPF: skipped due to agent count limit\n" << std::flush;
+                             (selected.size() < 2 || selected.size() > max_agents))) {
+        if (diagnostics) *diagnostics << "Local full MAPF: skipped due to agent count limit\n" <<
+                std::flush;
         return std::nullopt;
     }
     if (std::all_of(selected.begin(), selected.end(), [](const Agent* agent) {
             return agent->isAtGoal();
         })) {
-        if (diagnostics) *diagnostics << "Local full MAPF: skipped because all agents are at their goals\n" << std::flush;
+        if (diagnostics) *diagnostics <<
+                "Local full MAPF: skipped because all agents are at their goals\n" <<
+                std::flush;
         return std::nullopt;
     }
 
@@ -180,7 +185,8 @@ std::optional<Plan> solveRegion(
             const auto goal = static_cast<std::size_t>(indices.at(selected[i]->goal));
             to_goal = distancesFrom(goal);
             if (to_goal[start] < 0) {
-                if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within region\n" << std::flush;
+                if (diagnostics) *diagnostics <<
+                        "Local full MAPF: goal unreachable within region\n" << std::flush;
                 return std::nullopt;
             }
             longest_distance = std::max(longest_distance, static_cast<std::size_t>(to_goal[start]));
@@ -192,14 +198,18 @@ std::optional<Plan> solveRegion(
         throw std::overflow_error("Local full MAPF horizon is too large");
     }
     const auto horizon = requested_horizon ? *requested_horizon
-        : (objective_mode == Objective::Goal ? std::max<std::size_t>(32, longest_distance * 2) : 16);
+        : (objective_mode == Objective::Goal ? std::max<std::size_t>(32,
+        longest_distance * 2) : 16);
     if (diagnostics) {
         *diagnostics << "Local full MAPF: horizon " << horizon;
-        if (objective_mode == Objective::Goal) *diagnostics << ", longest individual distance " << longest_distance;
-        *diagnostics << ", objective " << (objective_mode == Objective::Goal ? "goal" : "minimize") << '\n' << std::flush;
+        if (objective_mode ==
+            Objective::Goal) *diagnostics << ", longest individual distance " << longest_distance;
+        *diagnostics << ", objective " << (objective_mode ==
+            Objective::Goal ? "goal" : "minimize") << '\n' << std::flush;
     }
     if (objective_mode == Objective::Goal && longest_distance > horizon) {
-        if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within horizon\n" << std::flush;
+        if (diagnostics) *diagnostics << "Local full MAPF: goal unreachable within horizon\n" <<
+                std::flush;
         return std::nullopt;
     }
 
@@ -227,7 +237,8 @@ std::optional<Plan> solveRegion(
             for (std::size_t cell = 0; cell < cells.size(); ++cell) {
                 if (from_start[cell] >= 0 && static_cast<std::size_t>(from_start[cell]) <= t &&
                     (objective_mode == Objective::Minimize || (to_goal[cell] >= 0 &&
-                    static_cast<std::size_t>(to_goal[cell]) <= horizon - t))) {
+                                                               static_cast<std::size_t>(to_goal[cell])
+                                                               <= horizon - t))) {
                     domains[t].push_back(static_cast<int64_t>(cell));
                 }
             }
@@ -235,7 +246,8 @@ std::optional<Plan> solveRegion(
         }
         auto hint = start;
         for (std::size_t t = 0; t <= horizon; ++t) {
-            if (objective_mode == Objective::Goal) model.AddHint(positions[i][t], static_cast<int64_t>(hint));
+            if (objective_mode == Objective::Goal) model.AddHint(positions[i][t],
+                static_cast<int64_t>(hint));
             if (objective_mode == Objective::Goal && hint != goal) {
                 for (const auto next : adjacent[hint]) {
                     if (to_goal[next] == to_goal[hint] - 1) {
@@ -249,9 +261,12 @@ std::optional<Plan> solveRegion(
             auto allowed = model.AddAllowedAssignments({positions[i][t], positions[i][t + 1]});
             for (const auto cell : domains[t]) {
                 for (const auto next : adjacent[cell]) {
-                    if (from_start[next] >= 0 && static_cast<std::size_t>(from_start[next]) <= t + 1 &&
+                    if (from_start[next] >= 0 &&
+                        static_cast<std::size_t>(from_start[next]) <= t + 1 &&
                         (objective_mode == Objective::Minimize || (to_goal[next] >= 0 &&
-                        static_cast<std::size_t>(to_goal[next]) <= horizon - t - 1))) {
+                                                                   static_cast<std::size_t>(to_goal[
+                                                                       next]) <=
+                                                                   horizon - t - 1))) {
                         allowed.AddTuple({cell, next});
                     }
                 }
@@ -299,7 +314,8 @@ std::optional<Plan> solveRegion(
         if (initial_cost == std::numeric_limits<int64_t>::min()) return std::nullopt;
         model.AddLessThan(terminal_objective, initial_cost);
         model.Minimize(terminal_objective);
-        if (diagnostics) *diagnostics << "Local full MAPF: starting fitness " << initial_cost << '\n' << std::flush;
+        if (diagnostics) *diagnostics << "Local full MAPF: starting fitness " << initial_cost <<
+                '\n' << std::flush;
     }
     for (std::size_t t = 0; t <= horizon; ++t) {
         if (t > 0 && t % 8 == 0 && interrupted()) {
@@ -327,25 +343,30 @@ std::optional<Plan> solveRegion(
         if (was_interrupted) *was_interrupted = true;
         return std::nullopt;
     }
-    if (diagnostics) *diagnostics << "Local full MAPF: solving CP-SAT model (limit 60 seconds)\n" << std::flush;
+    if (diagnostics) *diagnostics << "Local full MAPF: solving CP-SAT model (limit 60 seconds)\n" <<
+            std::flush;
     const auto response = SolveWithParameters(problem, parameters);
     if (diagnostics) {
         *diagnostics << "Local full MAPF: CP-SAT status " << CpSolverStatus_Name(response.status())
                      << ", solver wall time " << response.wall_time() << " s\n" << std::flush;
         if (objective_mode == Objective::Minimize &&
-            (response.status() == CpSolverStatus::OPTIMAL || response.status() == CpSolverStatus::FEASIBLE)) {
-            *diagnostics << "Local full MAPF: final fitness " << SolutionIntegerValue(response, terminal_objective)
+            (response.status() == CpSolverStatus::OPTIMAL ||
+             response.status() == CpSolverStatus::FEASIBLE)) {
+            *diagnostics << "Local full MAPF: final fitness " << SolutionIntegerValue(response,
+                terminal_objective)
                          << " (starting fitness " << initial_cost << ")\n" << std::flush;
         }
     }
-    if (response.status() != CpSolverStatus::OPTIMAL && response.status() != CpSolverStatus::FEASIBLE) {
+    if (response.status() != CpSolverStatus::OPTIMAL &&
+        response.status() != CpSolverStatus::FEASIBLE) {
         return std::nullopt;
     }
     Plan plan;
     for (std::size_t i = 0; i < selected.size(); ++i) {
         auto& path = plan[selected[i]->id];
         for (const auto position : positions[i]) {
-            path.push_back(cells.at(static_cast<std::size_t>(SolutionIntegerValue(response, position))));
+            path.push_back(cells.at(static_cast<std::size_t>(SolutionIntegerValue(response,
+                position))));
         }
     }
     while (plan.begin()->second.size() > 2) {
@@ -433,18 +454,21 @@ std::optional<Plan> solve(
         }
         const auto region = selectRegion(map, agent.position, strategy, call_count);
         if (!region) {
-            if (diagnostics) *diagnostics << "Local full MAPF: no suitable region for agent " << agent.id << '\n' << std::flush;
+            if (diagnostics) *diagnostics << "Local full MAPF: no suitable region for agent " <<
+                    agent.id << '\n' << std::flush;
             continue;
         }
         ++attempts;
         if (diagnostics) {
             *diagnostics << "Local full MAPF: ";
-            if (!candidates || candidates->size() != 1) *diagnostics << "candidate " << attempts << ", ";
+            if (!candidates ||
+                candidates->size() != 1) *diagnostics << "candidate " << attempts << ", ";
             *diagnostics << "agent " << agent.id << " at (" << agent.position.first << ", "
                          << agent.position.second << ")\n" << std::flush;
         }
-        auto plan = solveRegion(map, agents, *region, forbidden_first_moves, prevent_immediate_return,
-                                horizon, strategy, objective, fitness, interrupted, diagnostics, was_interrupted);
+        auto plan = solveRegion(map, agents, *region, forbidden_first_moves,
+            prevent_immediate_return,
+            horizon, strategy, objective, fitness, interrupted, diagnostics, was_interrupted);
         if (was_interrupted && *was_interrupted) return std::nullopt;
         if (plan) return plan;
     }
