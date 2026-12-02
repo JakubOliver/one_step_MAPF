@@ -1,7 +1,5 @@
 #include "algorithms/csp/DistanceCache.h"
 
-#include <array>
-#include <queue>
 #include <stdexcept>
 
 DistanceCache::DistanceCache(const Map& map, const std::vector<Scenario>& scenarios)
@@ -17,38 +15,7 @@ DistanceCache::DistanceCache(const Map& map, const std::vector<Scenario>& scenar
             throw std::invalid_argument("Shortest-path fitness requires a valid goal");
         }
 
-        std::vector<std::size_t> field(width * height, unreachable);
-        std::queue<AgentCord> pending;
-
-        field[goal.second * width + goal.first] = 0;
-        pending.push(goal);
-
-        while (!pending.empty()) {
-            const auto position = pending.front();
-            pending.pop();
-
-            const auto current_distance = field[position.second * width + position.first];
-
-            const auto [x, y] = position;
-            const std::array<AgentCord, 4> neighbors = {{
-                {x + 1, y}, {x == 0 ? width : x - 1, y},
-                {x, y + 1}, {x, y == 0 ? height : y - 1}
-            }};
-
-            for (const auto& next : neighbors) {
-                if (!map.isInBounds(next) || map.isBlocked(next)) {
-                    continue;
-                }
-
-                auto& next_distance = field[next.second * width + next.first];
-                if (next_distance == unreachable) {
-                    next_distance = current_distance + 1;
-                    pending.push(next);
-                }
-            }
-        }
-
-        distances.emplace(goal, std::move(field));
+        distances.emplace(goal, map.distancesFrom(goal));
     }
 
     for (const auto& scenario : scenarios) {
@@ -62,7 +29,7 @@ std::size_t DistanceCache::distance(AgentCord position, AgentCord goal) const {
     }
 
     const auto result = distances.at(goal).at(position.second * width + position.first);
-    if (result == unreachable) {
+    if (result == Map::unreachable) {
         throw std::invalid_argument("Goal is unreachable from the agent's position");
     }
 

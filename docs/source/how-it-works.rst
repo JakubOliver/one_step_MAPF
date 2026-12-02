@@ -305,6 +305,9 @@ and its edges. Agents sharing a goal can share the resulting field. The
 up-front work and memory grow with the number of distinct goals; subsequent
 queries are inexpensive lookups.
 
+Static distance precomputation and stagnation recovery use the same full-field
+BFS; recovery supplies additional temporary obstacles for each agent.
+
 A point-to-point A* search can explore fewer cells for one query, but the CSP
 may ask for distances from many candidate positions over many iterations.
 Repeated queries and caching change the tradeoff. Lazy reverse BFS retains a
