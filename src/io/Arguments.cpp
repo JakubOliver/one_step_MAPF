@@ -54,8 +54,10 @@ std::vector<std::string> jsonArguments(const std::string& path) {
     }
 
     for (const auto* key : {"map", "scenario"}) {
-        if (!config.contains(key) || !config[key].is_string() || config[key].get<std::string>().empty()) {
-            throw std::invalid_argument(std::string("JSON parameter must be a non-empty string: ") + key);
+        if (!config.contains(key) || !config[key].is_string() ||
+            config[key].get<std::string>().empty()) {
+            throw std::invalid_argument(std::string("JSON parameter must be a non-empty string: ") +
+                key);
         }
     }
 
@@ -76,7 +78,8 @@ std::vector<std::string> jsonArguments(const std::string& path) {
             if (!config[key].is_number_integer() ||
                 (config[key].is_number_unsigned() && config[key].get<std::uint64_t>() > INT_MAX) ||
                 (!config[key].is_number_unsigned() &&
-                 (config[key].get<std::int64_t>() < INT_MIN || config[key].get<std::int64_t>() > INT_MAX))) {
+                 (config[key].get<std::int64_t>() < INT_MIN ||
+                  config[key].get<std::int64_t>() > INT_MAX))) {
                 throw std::invalid_argument("JSON parameter must be an integer in range: " + key);
             }
             args.push_back("--" + key);
@@ -104,8 +107,10 @@ void exportArguments(const Arguments& args, const std::string& path) {
         {"algorithm", args.algorithm}, {"fitness", args.fitness}, {"distance", args.distance},
         {"heatmap", args.heatmap}, {"agents-corridor-decision", args.agents_corridor_decision},
         {"replan-stagnation-steps", args.replan_stagnation_steps},
-        {"replan-all-agents", args.replan_all_agents}, {"full-mapf-enabled", args.full_mapf_enabled},
-        {"full-mapf-region", args.full_mapf_region}, {"full-mapf-objective", args.full_mapf_objective},
+        {"replan-all-agents", args.replan_all_agents},
+        {"full-mapf-enabled", args.full_mapf_enabled},
+        {"full-mapf-region", args.full_mapf_region},
+        {"full-mapf-objective", args.full_mapf_objective},
         {"full-mapf-horizon", args.full_mapf_horizon}, {"memory-size", args.memory_size},
         {"memory-penalty", args.memory_penalty},
         {"prevent-immediate-return", args.prevent_immediate_return}, {"visualize", args.visualize},
@@ -116,7 +121,7 @@ void exportArguments(const Arguments& args, const std::string& path) {
     if (!output) {
         throw std::runtime_error("Cannot create parameters file (it may already exist): " + path);
     }
-    
+
     output << config.dump(2) << '\n';
     output.close();
     if (!output) {
@@ -162,12 +167,14 @@ void validateArguments(const Arguments& args) {
         throw std::invalid_argument("Unknown CSP distance: " + args.distance);
     }
     if (!std::set<std::string>{"", "whole-majority", "edge-outward"}.contains(
-            args.agents_corridor_decision
+        args.agents_corridor_decision
         )) {
-        throw std::invalid_argument("Unknown CSP corridor decision: " + args.agents_corridor_decision);
+        throw std::invalid_argument("Unknown CSP corridor decision: " +
+            args.agents_corridor_decision);
     }
     if (args.memory_size < 0 || args.memory_penalty <= 0) {
-        throw std::invalid_argument("Memory size must be non-negative and memory penalty must be positive");
+        throw std::invalid_argument(
+            "Memory size must be non-negative and memory penalty must be positive");
     }
     if (args.replan_stagnation_steps <= 0) {
         throw std::invalid_argument("Replanning stagnation threshold must be positive");
@@ -267,7 +274,8 @@ std::optional<Arguments> parseArguments(
                 } else {
                     parameters_path = token.substr(std::string("--parameters=").size());
                 }
-            } else if (token == "--export-parameters" || token.starts_with("--export-parameters=")) {
+            } else if (token == "--export-parameters" ||
+                       token.starts_with("--export-parameters=")) {
                 if (export_path) {
                     throw std::invalid_argument("--export-parameters may only be specified once");
                 }
@@ -287,7 +295,8 @@ std::optional<Arguments> parseArguments(
         }
         if (parameters_path) {
             if (cli.size() != 1) {
-                throw std::invalid_argument("--parameters cannot be combined with CLI configuration arguments");
+                throw std::invalid_argument(
+                    "--parameters cannot be combined with CLI configuration arguments");
             }
             cli = jsonArguments(*parameters_path);
         }
@@ -329,7 +338,8 @@ std::optional<Arguments> parseArguments(
         if (export_path) {
             if (std::filesystem::weakly_canonical(*export_path) ==
                 std::filesystem::weakly_canonical(result.output_file)) {
-                throw std::invalid_argument("Parameters export and agent output must use different files");
+                throw std::invalid_argument(
+                    "Parameters export and agent output must use different files");
             }
             exportArguments(result, *export_path);
         }
