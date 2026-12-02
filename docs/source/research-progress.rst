@@ -219,9 +219,9 @@ Consultation notes also raise how to define priority-free behavior when agents
 communicate or temporarily remember reaching a goal. This is a research and scope
 question, not yet a settled design decision.
 
-***************************
+****************************
  Research scope and methods
-***************************
+****************************
 
 The one-step solver can be studied as a standalone planner or as a successor generator
 within a larger search such as LaCAM. The latter would also need alternative successor
@@ -248,7 +248,7 @@ the resulting tuples. Candidate costs must remain fixed during enumeration; ties
 usage, interruption and potentially exponential output still need consideration.
 
 A proposed evaluation would change one factor at a time and compare the same maps,
-scenarios, agent counts and time budgets. Results should distinguish valid partial paths,
-completed solutions and timeouts, and record random seeds where applicable. Completion
-rate, runtime, preprocessing, path quality and per-step latency together provide a more
-complete picture than runtime for successful runs alone.
+scenarios, agent counts and time budgets. Results should distinguish valid partial
+paths, completed solutions and timeouts, and record random seeds where applicable.
+Completion rate, runtime, preprocessing, path quality and per-step latency together
+provide a more complete picture than runtime for successful runs alone.
