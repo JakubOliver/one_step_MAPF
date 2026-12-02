@@ -1,7 +1,8 @@
 name: C++ formatting
 
-# Temporarily disabled; uncomment the triggers to enable this workflow again.
-# on:
+on:
+  workflow_dispatch:
+# Automatic triggers are disabled; uncomment them to enable them again.
 #   push:
 #     branches: [main]
 #     paths:
@@ -11,7 +12,6 @@ name: C++ formatting
 #       - 'uncrustify.cfg'
 #       - '.github/workflows/format.yml'
 #   pull_request:
-#   workflow_dispatch:
 
 permissions:
   contents: read
