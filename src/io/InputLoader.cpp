@@ -19,6 +19,7 @@ std::pair<Map, std::vector<Scenario>> InputLoader::loadInput(
 }
 
 Map InputLoader::loadMap(const std::string& fileName) {
+    // TODO: Check that the file opens and its header is read successfully.
     std::fstream mapFile(fileName);
 
     std::string typeKey, type;
@@ -33,8 +34,6 @@ Map InputLoader::loadMap(const std::string& fileName) {
     mapFile >> widthKey >> width;
     mapFile >> mapKey;
     mapFile.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-
-    //TOOD: add validation
 
     std::map<AgentCord, bool> mapData;
     std::string line;
