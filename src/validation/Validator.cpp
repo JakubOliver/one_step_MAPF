@@ -42,15 +42,19 @@ std::pair<bool, std::optional<std::string>> Validator::validatePaths(
     if (auto error = pathsMatchScenarios(scenarios, paths, require_goal)) {
         return {false, std::move(error)};
     }
+
     if (auto error = pathsUseValidPositions(map, paths)) {
         return {false, std::move(error)};
     }
+
     if (auto error = pathsUseValidMoves(paths)) {
         return {false, std::move(error)};
     }
+
     if (auto error = pathsHaveNoVertexCollisions(paths)) {
         return {false, std::move(error)};
     }
+
     if (auto error = pathsHaveNoEdgeCollisions(paths)) {
         return {false, std::move(error)};
     }
@@ -73,18 +77,22 @@ std::optional<std::string> Validator::pathsMatchScenarios(
         for (const auto& scenario : scenarios) {
             ++unmatchedStarts[{scenario.startX, scenario.startY}];
         }
+
         for (std::size_t pathIndex = 0; pathIndex < paths.size(); ++pathIndex) {
             const auto& path = paths[pathIndex].getPath();
             if (path.empty()) {
                 return "Path " + std::to_string(pathIndex) + " is empty";
             }
+
             const auto start = unmatchedStarts.find(path.front());
             if (start == unmatchedStarts.end() || start->second == 0) {
                 return "Path " + std::to_string(pathIndex) + " starts at "
                        + formatPosition(path.front()) + " without an unmatched scenario";
             }
+
             --start->second;
         }
+
         return std::nullopt;
     }
 
@@ -93,9 +101,9 @@ std::optional<std::string> Validator::pathsMatchScenarios(
 
     for (const auto& scenario : scenarios) {
         unmatchedScenarios[{
-                               {scenario.startX, scenario.startY},
-                               {scenario.goalX, scenario.goalY}
-                           }]++;
+            {scenario.startX, scenario.startY},
+            {scenario.goalX, scenario.goalY}
+        }]++;
     }
 
     for (std::size_t pathIndex = 0; pathIndex < paths.size(); ++pathIndex) {
@@ -112,6 +120,7 @@ std::optional<std::string> Validator::pathsMatchScenarios(
                    + formatPosition(path.back())
                    + " does not match an unmatched scenario";
         }
+
         scenario->second--;
     }
 
@@ -133,6 +142,7 @@ std::optional<std::string> Validator::pathsUseValidPositions(
                 reason = "is outside the map";
             } else {
                 const auto cell = map.map.find(position);
+
                 if (cell == map.map.end()) {
                     reason = "is missing from the map";
                 } else if (cell->second) {
@@ -181,6 +191,7 @@ std::optional<std::string> Validator::pathsHaveNoVertexCollisions(
 
         for (std::size_t pathIndex = 0; pathIndex < paths.size(); ++pathIndex) {
             const auto position = paths[pathIndex].getPathAtTime(time);
+
             const auto [occupant, inserted] = occupiedPositions.emplace(
                 position,
                 pathIndex
