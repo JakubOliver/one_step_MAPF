@@ -314,8 +314,10 @@ is a proposed evaluation method, not an implemented automatic adjustment.
 
 For one goal on an unweighted four-neighbor grid, a reverse BFS computes the distance to
 every reachable cell in time proportional to the traversable grid and its edges. Agents
-sharing a goal can share the resulting field (sharing goal is not valid in classic MAPF, but it can be a valid configuration for example for online MAPF). The up-front work and memory grow with the
-number of distinct goals; subsequent queries are inexpensive lookups.
+sharing a goal can share the resulting field (sharing goal is not valid in classic MAPF,
+but it can be a valid configuration for example for online MAPF). The up-front work and
+memory grow with the number of distinct goals; subsequent queries are inexpensive
+lookups.
 
 Static distance precomputation and stagnation recovery use the same full-field BFS;
 recovery supplies additional temporary obstacles for each agent.
@@ -391,5 +393,5 @@ condition:
   horizon is 16. With random fitness, terminal candidate costs are sampled once per
   candidate position and fixed for that local model.
 
-TODO: better describe how the agents group decision works 
-TODO: describe possible concurrency for full-map approach
+TODO: better describe how the agents group decision works TODO: describe possible
+concurrency for full-map approach

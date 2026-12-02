@@ -8,8 +8,7 @@ November research consultation brief. It records the state of the main branch an
 historical observations as of 27 November 2026. A historical run is evidence about that
 run, not a guarantee for the current implementation. See :doc:`how-it-works` for the
 current algorithm and :doc:`benchmarks` for the recorded benchmark methodology and raw
-results. The discussion of mechanisms and experiment design continues in
-:doc:`research-questions`.
+results.
 
 ************
  Milestones
@@ -219,3 +218,37 @@ configuration completes on every scenario.
 Consultation notes also raise how to define priority-free behavior when agents
 communicate or temporarily remember reaching a goal. This is a research and scope
 question, not yet a settled design decision.
+
+***************************
+ Research scope and methods
+***************************
+
+The one-step solver can be studied as a standalone planner or as a successor generator
+within a larger search such as LaCAM. The latter would also need alternative successor
+configurations and a way to avoid repeated states. Neither integration nor completeness
+is established by the current solver. The existing A* priority-planning baseline is not
+PIBT; a separately implemented and validated PIBT baseline would be needed for a direct
+comparison with its priority mechanism. The meaning of priority-free behavior remains a
+research scope decision.
+
+Stagnation signals such as repeated configurations, revisited positions or time since
+last improvement do not prove deadlock: an agent may need to wait or take a detour.
+Possible responses include temporary cost adjustments, coordination rules or a longer
+local planning horizon. These need exit conditions, starvation safeguards and tests for
+necessary waits. Corridor direction locks and temporary weights also raise the question
+of whether they introduce an implicit priority.
+
+For alternative successors, finding one optimum, enumerating all equally optimal
+assignments and generating the best :math:`k` assignments are distinct tasks. Excluding
+a previous assignment preserves other assignments with the same cost, while excluding
+its cost does not. For independent groups with alternatives ordered by cost, a proposed
+way to enumerate global combinations is a min-heap of tuples of local solution indices:
+start with each group's first solution, then advance one index at a time and deduplicate
+the resulting tuples. Candidate costs must remain fixed during enumeration; ties, memory
+usage, interruption and potentially exponential output still need consideration.
+
+A proposed evaluation would change one factor at a time and compare the same maps,
+scenarios, agent counts and time budgets. Results should distinguish valid partial paths,
+completed solutions and timeouts, and record random seeds where applicable. Completion
+rate, runtime, preprocessing, path quality and per-step latency together provide a more
+complete picture than runtime for successful runs alone.
