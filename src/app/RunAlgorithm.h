@@ -8,14 +8,14 @@
 
 #include <vector>
 
-namespace util {
+namespace app {
 
 std::vector<AgentPath> runAlgorithm(
-    const Arguments& arguments,
+    const util::Arguments& arguments,
     const Map& map,
     const std::vector<Scenario>& scenarios
 );
 
-} // namespace util
+} // namespace app
 
 #endif // MAPF_RUN_ALGORITHM_H

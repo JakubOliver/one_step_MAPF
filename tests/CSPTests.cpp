@@ -1043,32 +1043,32 @@ TEST(AlgorithmRunnerTest, RunsCspWithOptionsAndRejectsInvalidConfiguration) {
         "--memory-size", "2", "--prevent-immediate-return"
     });
     ASSERT_TRUE(arguments.has_value());
-    const auto paths = util::runAlgorithm(*arguments, map, scenarios);
+    const auto paths = app::runAlgorithm(*arguments, map, scenarios);
     ASSERT_EQ(paths.size(), 1);
     EXPECT_EQ(paths[0].getPathAtTime(1), AgentCord(1, 0));
 
     arguments->agents_corridor_decision = "edge-outward";
     arguments->heatmap = "ants";
-    EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
+    EXPECT_EQ(app::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
 
     arguments->distance = "shortest-path";
     arguments->fitness = "squared";
-    EXPECT_EQ(util::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
+    EXPECT_EQ(app::runAlgorithm(*arguments, map, scenarios)[0].getPathAtTime(1), AgentCord(1, 0));
     arguments->distance = "unknown";
-    EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
+    EXPECT_THROW(app::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
 
     arguments->distance = "manhattan";
     arguments->agents_corridor_decision = "unknown";
-    EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
+    EXPECT_THROW(app::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
 
     arguments->agents_corridor_decision.clear();
     arguments->replan_stagnation_steps = 0;
-    EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
+    EXPECT_THROW(app::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
 
     arguments->memory_size = -1;
-    EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
+    EXPECT_THROW(app::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
     arguments->algorithm = "unknown";
-    EXPECT_THROW(util::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
+    EXPECT_THROW(app::runAlgorithm(*arguments, map, scenarios), std::invalid_argument);
 }
 
 TEST_F(CSPTest, CorridorDecisionIsDisabledByDefault) {
