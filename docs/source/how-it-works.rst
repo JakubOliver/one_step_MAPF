@@ -34,7 +34,7 @@ The input is a grid with static obstacles and a start and goal for each agent. A
 time step an agent can wait or move to an orthogonally adjacent (north, south, west,
 east) free cell. All agents make a step simultaneously. They must not occupy the same
 cell at the same time, and two agents cannot exchange positions in one step. In an graph
-language thay cannot occupy same vertex and use same edge in the same turn (generation).
+language they cannot occupy same vertex and use same edge in the same turn (generation).
 An agent already at its goal can leave it to let another agent pass.
 
 *****************************************
@@ -61,7 +61,7 @@ obstacle-aware change is described in `PR #30
 The first grouping implementation did not always join all connected agents; this could
 create conflicts across groups and lose an agent. The BFS correction is described in `PR
 #7 <https://github.com/JakubOliver/one_step_MAPF/pull/7>`_. Grouping describes possible
-interaction in **one** step, not something permament that is shared across generations
+interaction in **one** step, not something permanent that is shared across generations
 in computation.
 
 The resulting components are independent for the current step, but it is still an open
@@ -79,11 +79,11 @@ performance question how best to process them:
   groups already have special handling. See `issue #28
   <https://github.com/JakubOliver/one_step_MAPF/issues/28>`_.
 
-Another point of view is that we trie to make groups smaller and smaller, because when
+Another point of view is that we try to make groups smaller and smaller, because when
 the group is small enough we can then process it without even running CSP. Because
 groups with one agents can be solved with choosing move with best fitness, this could
 greedy/heuristic approach could probably be also used for bigger groups, for example
-when two agents are only passing by, so we do no neet to resolve some conclict.
+when two agents are only passing by, so we do no need to resolve some conflict.
 
 In later stages of algorithm there is another benefit of smaller groups, because we do
 not need to process groups where all agents are already at their goals. And with smaller
@@ -97,7 +97,7 @@ adjacent cell (the middle cell), so we do not get an conflict.
 Group can be represented also as an strongly connected component in the graph of
 possible occupations in the future step. This also bring up different than matrix/grid
 representation of the map, because we also can use some graph based, for which is this
-characteristic of groups even better, but prings up some technical overhead etc.
+characteristic of groups even better, but brings up some technical overhead etc.
 
 *****************************
  Encoding one group as a CSP
@@ -144,7 +144,7 @@ These equations describe the logical conditions for all pairs. The actual model 
 assignments only where the swap is possible. Pairs whose domains cannot conflict need no
 explicit pairwise constraint.
 
-- This more efective encoding was not present in the first versions, where we created
+- This more effective encoding was not present in the first versions, where we created
   these formulas for each agent in the groups. Which is also correct from the CSP point
   of view, but these formulas are not necessary and gives another complexity and
   overhead to the solver. With smarter encoding we saw major improvements in resolving
@@ -223,8 +223,7 @@ be moved out of the way if it shares a group with an unfinished agent.
 The model reuses interaction pairs identified by grouping. It creates swap constraints
 only for pairs that can actually exchange positions, and separates independent
 overlapping-domain components when applying all-different. These changes reduce
-unnecessary model construction; their performance impact depends on the scenario and
-should be measured rather than assumed.
+unnecessary model construction.
 
 *********************************
  Why one-step decisions can fail
@@ -271,7 +270,7 @@ checked separately against the recorded pairs.
 
 For example, A can share a candidate cell with B, and B with C. The three can share one
 ``AllDifferent`` even if A's and C's domains are disjoint: the constraint between those
-two adds no restriction because their values cannot coincide. The grouping records all
+two adds no restriction because their values cannot collide. The grouping records all
 interaction edges, including edges between already visited agents, not just the BFS
 discovery tree. Otherwise a cycle of interactions could leave out a necessary collision
 check.
@@ -315,7 +314,7 @@ is a proposed evaluation method, not an implemented automatic adjustment.
 
 For one goal on an unweighted four-neighbor grid, a reverse BFS computes the distance to
 every reachable cell in time proportional to the traversable grid and its edges. Agents
-sharing a goal can share the resulting field. The up-front work and memory grow with the
+sharing a goal can share the resulting field (sharing goal is not valid in classic MAPF, but it can be a valid configuration for example for online MAPF). The up-front work and memory grow with the
 number of distinct goals; subsequent queries are inexpensive lookups.
 
 Static distance precomputation and stagnation recovery use the same full-field BFS;
@@ -344,9 +343,6 @@ its configured original distance for that agent. The snapshot is recomputed afte
 another interval without a new maximum; reaching a new maximum resets the counter. The
 fields affect fitness, while stagnation tracking uses the original distance. They are a
 temporary routing heuristic, not reservations, and can become outdated as agents move.
-Recomputing a BFS per active agent can be costly on large maps. The benchmark executable
-does not enable this recovery. Each recomputation logs its start, obstacle mode and
-number of reachable fields.
 
 With ``--full-mapf-enabled``, CSP attempts multi-step local MAPF recovery after three
 consecutive recalculations produce no reachable field for any active agent. Any
@@ -395,74 +391,5 @@ condition:
   horizon is 16. With random fitness, terminal candidate costs are sampled once per
   candidate position and fixed for that local model.
 
-``--full-mapf-horizon N`` overrides the horizon for either objective; zero uses the
-automatic value. The effective horizon is printed before building the model. Neither
-objective guarantees progress: strict improvement can reject a useful temporary detour,
-and growing the area can eventually include the entire map. Both objectives forbid
-vertex and swap collisions and respect the immediate-return restriction when enabled.
-Each candidate has a 60-second solver limit; a complete sweep can take considerably
-longer. The model limits possible positions by distance from the start; ``goal`` also
-uses distance to the goal and supplies individual shortest paths as solver hints.
-Building a large model can take additional time and memory. Solving itself is not
-immediately interruptible; interruption is checked before candidates, during model
-construction, and between executed steps. Candidate logs show region size, agent count,
-goals outside the region, model construction and CP-SAT status. In one exploratory
-warehouse run, a candidate with 366 cells, 31 agents and a 56-step horizon was killed by
-the operating system for exhausting memory during CP-SAT solving. This observation does
-not establish a general safe size limit. Memory, stagnation, and the heatmap are updated
-for each executed step. A failure only means no plan was found within these
-restrictions; it does not prove the instance unsolvable.
-
-CSP tracks each agent's best distance to its goal using the configured distance
-function. After initialization, a step that does not improve this best distance
-increments its stagnation counter; improvement resets it. An agent at its goal is not
-counted as stagnant, and leaving a goal resets its baseline. An active agent is
-considered stagnant after more than ten such steps. The group percentage uses only
-agents outside their goals; an entirely finished group is not stagnant.
-
-A cell is considered a corridor cell when both neighbors above and below it, or both
-neighbors to its left and right, are walls or outside the map. A corner with two
-adjacent walls alone does not qualify. Within each collision group, agents on the same
-straight corridor line are grouped into connected subgroups. Agents at most two cells
-apart belong to the same line if the cells between them are also corridor cells. Agents
-outside those lines remain in the collision group but do not inherit its corridor
-direction. A line can start a decision when it has at least two agents, at least 80% of
-its active agents are stagnant, and at least 80% occupy straight cells open in both
-directions along the axis. Corners, dead ends and mixed orientations do not initiate
-this rule. The former 45% threshold for the entire collision group is no longer used.
-
-Corridor decisions are disabled by default. The ``--agents-corridor-decision`` option
-enables them and selects how a new direction is chosen:
-
-- ``whole-majority``: each agent votes according to the sign of its goal displacement
-  along the axis; agents with no displacement abstain.
-- ``edge-outward``: only agents at either extreme along the axis are considered. An
-  extreme supports a direction only if its goal lies outward from the group. If neither
-  extreme supports an outward direction, no direction is selected. If multiple agents
-  share an extreme, any one of them may support that side.
-
-For both strategies, ties use the order up, right, down, left. Existing decisions are
-retained before a new decision is considered. Goal coordinates are used, so the selected
-direction does not necessarily follow a shortest path around obstacles. CSP first
-maximizes goal-directed sideways escapes, then moves in the selected direction, and
-finally minimizes the usual fitness, including the heatmap penalty when enabled. The
-heatmap therefore cannot override the directional priority or permit an opposite move. A
-sideways move qualifies when it improves the configured goal distance and is tied for
-the best distance among the agent's valid neighboring moves. Agents already at their
-goals do not qualify. Opposite moves are excluded; waiting and other sideways moves
-remain possible. The normal vertex and swap constraints and optional memory restrictions
-still apply, so an escape is not guaranteed.
-
-Different lines can choose directions toward the same junction independently. In a small
-cross-shaped reproduction, four such lines forbid retreat while the junction is
-occupied, leaving every agent waiting despite free space farther out. This is an
-observed limitation of the rule; the directions in a particular run cannot be
-reconstructed from exported positions alone.
-
-The decision travels with agents when lines are rebuilt. A split inherits it; when lines
-with different decisions merge, the decision held by the agent with the lowest ID wins.
-An agent outside a straight corridor line loses its decision on the next step. Agents
-outside a line remain subject to collision constraints and may still have to move to
-make room. This local rule does not guarantee escape or solve unsolvable instances. In
-particular, L-shaped corridors need a path-aware rule for updating the agreed direction
-and distance at bends; this remains future work.
+TODO: better describe how the agents group decision works 
+TODO: describe possible concurrency for full-map approach
