@@ -6,6 +6,8 @@
 #define MAPF_SCENARIO_H
 
 #include <iostream>
+#include <string>
+#include <cstddef>
 
 class Scenario {
 public:
