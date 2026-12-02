@@ -22,9 +22,9 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-The setting is cached; pass `-DMAPF_BUILD_INTEGRATION_TESTS=OFF` when configuring
-to disable them again. To run only integration configurations that are expected
-to complete, as CI does, use:
+The setting is cached; pass `-DMAPF_BUILD_INTEGRATION_TESTS=OFF` when
+configuring to disable them again. To run only integration configurations that
+are expected to complete, as CI does, use:
 
 ```sh
 ctest --preset release -L integration -R '_RequiresCompletion'
@@ -37,8 +37,8 @@ optional, use:
 ctest --preset release -L integration
 ```
 
-Each configuration has a limit of 200 iterations and a 60-second timeout.
-Set `MAPF_INTEGRATION_SHORT=1` to reduce the iteration limit to 50 for
+Each configuration has a limit of 200 iterations and a 60-second timeout. Set
+`MAPF_INTEGRATION_SHORT=1` to reduce the iteration limit to 50 for
 configurations where completion is optional.
 
 # Documentation
@@ -46,6 +46,10 @@ configurations where completion is optional.
 ```sh
 python3 -m pip install -r docs/requirements.txt
 make -C docs html
+```
+
+```sh
+docstrfmt docs/source/*.rst
 ```
 
 To build without the map visualizer and its openFrameworks dependencies, use:
@@ -70,35 +74,36 @@ for more info checkout the repository of the visualizer
 ## CSP fitness and agent memory
 
 Choose `--fitness` from `manhattan` (default), `sqrt`, `squared`, `piecewise`,
-`log`, or `random`. Enable a penalty for returning to recently departed positions
-with `--memory-size N` (default 0, disabled) and `--memory-penalty P` (default 1).
-The penalty's effect depends on the fitness scale.
+`log`, or `random`. Enable a penalty for returning to recently departed
+positions with `--memory-size N` (default 0, disabled) and `--memory-penalty P`
+(default 1). The penalty's effect depends on the fitness scale.
 
-Use `--heatmap ants` with CSP to penalize recently visited positions. The
-shared pheromone layer starts empty, evaporates by 1 per completed iteration,
-and adds 2 at each agent's new position, up to 20. Agents at their goals do not
-deposit pheromone. The penalty is added to fitness, so its influence depends on
-the fitness scale; its effect on congestion has not yet been measured. Without
-the option the layer is disabled.
+Use `--heatmap ants` with CSP to penalize recently visited positions. The shared
+pheromone layer starts empty, evaporates by 1 per completed iteration, and adds
+2 at each agent's new position, up to 20. Agents at their goals do not deposit
+pheromone. The penalty is added to fitness, so its influence depends on the
+fitness scale; its effect on congestion has not yet been measured. Without the
+option the layer is disabled.
 
-Corridor decisions are disabled by default. Use `--agents-corridor-decision
-whole-majority` for a group vote or `--agents-corridor-decision edge-outward`
-to prefer an outward direction wanted by an agent at an end of the group.
+Corridor decisions are disabled by default. Use
+`--agents-corridor-decision whole-majority` for a group vote or
+`--agents-corridor-decision edge-outward` to prefer an outward direction wanted
+by an agent at an end of the group.
 
 `--full-mapf-enabled` enables experimental multi-step recovery on a small
 corridor cycle after three unsuccessful distance recalculations. See the
-documentation for its limits.
-Use `--full-mapf-objective minimize` to seek an improved terminal fitness
-instead of requiring every agent to reach its goal; `--full-mapf-horizon N`
-sets the planning horizon.
+documentation for its limits. Use `--full-mapf-objective minimize` to seek an
+improved terminal fitness instead of requiring every agent to reach its goal;
+`--full-mapf-horizon N` sets the planning horizon.
 
 Set `--distance shortest-path` to use precomputed distances around static
 obstacles with any fitness; `--distance manhattan` is the default. The
-shortest-path option rejects scenarios whose start cannot reach its goal;
-other agents can still cause deadlocks. Alternatives `--distance lazy-bfs`,
-`lazy-astar`, and `lazy-jps` compute exact distances on demand; `astar` precomputes
-them using a single h=0 (Dijkstra) traversal per goal. The older `--fitness shortest-path`
-is an alias for linear fitness with shortest-path distance.
+shortest-path option rejects scenarios whose start cannot reach its goal; other
+agents can still cause deadlocks. Alternatives `--distance lazy-bfs`,
+`lazy-astar`, and `lazy-jps` compute exact distances on demand; `astar`
+precomputes them using a single h=0 (Dijkstra) traversal per goal. The older
+`--fitness shortest-path` is an alias for linear fitness with shortest-path
+distance.
 
 ```sh
 ./out/build/release/MAPF map.map scenario.scen --algorithm CSP --fitness manhattan --memory-size 5 --memory-penalty 3
