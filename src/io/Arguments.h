@@ -28,6 +28,8 @@ struct Arguments {
     bool validate;
 };
 
+void validateArguments(const Arguments& arguments);
+
 std::optional<Arguments> parseArguments(
     int argc,
     char** argv,
