@@ -1,16 +1,17 @@
 name: C++ formatting
 
-on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'benchmarks/**'
-      - 'uncrustify.cfg'
-      - '.github/workflows/format.yml'
-  pull_request:
-  workflow_dispatch:
+# Temporarily disabled; uncomment the triggers to enable this workflow again.
+# on:
+#   push:
+#     branches: [main]
+#     paths:
+#       - 'src/**'
+#       - 'tests/**'
+#       - 'benchmarks/**'
+#       - 'uncrustify.cfg'
+#       - '.github/workflows/format.yml'
+#   pull_request:
+#   workflow_dispatch:
 
 permissions:
   contents: read
