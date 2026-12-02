@@ -14,34 +14,7 @@ std::vector<AgentPath> runAlgorithm(
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
-    if (arguments.full_mapf_objective != "goal" && 
-        arguments.full_mapf_objective != "minimize" &&
-        arguments.full_mapf_objective != "minimaze") {
-        throw std::invalid_argument(
-            "Unknown full MAPF objective: " + arguments.full_mapf_objective
-        );
-    }
-
-    if (arguments.full_mapf_horizon < 0) {
-        throw std::invalid_argument("Full MAPF horizon must be non-negative");
-    }
-
-    if (arguments.full_mapf_region != "two-cycles" &&
-        arguments.full_mapf_region != "growing-radius") {
-        throw std::invalid_argument("Unknown full MAPF region: " + arguments.full_mapf_region);
-    }
-
-    if (arguments.full_mapf_enabled && arguments.algorithm != "CSP") {
-        throw std::invalid_argument("--full-mapf-enabled is only supported with --algorithm CSP");
-    }
-
-    if (!arguments.heatmap.empty() && arguments.heatmap != "ants") {
-        throw std::invalid_argument("Unknown heatmap: " + arguments.heatmap);
-    }
-
-    if (!arguments.heatmap.empty() && arguments.algorithm != "CSP") {
-        throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
-    }
+    io::validateArguments(arguments);
 
     if (arguments.algorithm == "PriorityPlanning") {
         return PriorityPlanning().resolve(map, scenarios);
@@ -65,17 +38,6 @@ std::vector<AgentPath> runAlgorithm(
             "Unknown CSP corridor decision: " + arguments.agents_corridor_decision
         );
     }
-
-    if (arguments.memory_size < 0 || arguments.memory_penalty <= 0) {
-        throw std::invalid_argument(
-            "Memory size must be non-negative and memory penalty must be positive"
-        );
-    }
-
-    if (arguments.replan_stagnation_steps <= 0) {
-        throw std::invalid_argument("Replanning stagnation threshold must be positive");
-    }
-
     // Preserve the original shortest-path fitness as an alias for linear cost.
     const bool shortest_path_alias = arguments.fitness == "shortest-path";
 
