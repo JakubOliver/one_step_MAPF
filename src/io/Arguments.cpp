@@ -54,20 +54,28 @@ std::vector<std::string> jsonArguments(const std::string& path) {
     }
 
     for (const auto* key : {"map", "scenario"}) {
-        if (!config.contains(key) || !config[key].is_string() ||
-            config[key].get<std::string>().empty()) {
-            throw std::invalid_argument(std::string("JSON parameter must be a non-empty string: ") +
-                key);
+        if (
+            !config.contains(key) || 
+            !config[key].is_string() ||
+            config[key].get<std::string>().empty()
+        ) {
+            throw std::invalid_argument(
+                std::string("JSON parameter must be a non-empty string: ") + key
+            );
         }
     }
 
-    std::vector<std::string> args = {"MAPF", config["map"].get<std::string>(),
-                                     config["scenario"].get<std::string>()};
+    std::vector<std::string> args = {
+        "MAPF", config["map"].get<std::string>(),
+        config["scenario"].get<std::string>()
+    };
+
     for (const auto& key : string_options) {
         if (config.contains(key)) {
             if (!config[key].is_string()) {
                 throw std::invalid_argument("JSON parameter must be a string: " + key);
             }
+
             args.push_back("--" + key);
             args.push_back(config[key].get<std::string>());
         }
@@ -78,10 +86,12 @@ std::vector<std::string> jsonArguments(const std::string& path) {
             if (!config[key].is_number_integer() ||
                 (config[key].is_number_unsigned() && config[key].get<std::uint64_t>() > INT_MAX) ||
                 (!config[key].is_number_unsigned() &&
-                 (config[key].get<std::int64_t>() < INT_MIN ||
-                  config[key].get<std::int64_t>() > INT_MAX))) {
+                    (config[key].get<std::int64_t>() < INT_MIN ||
+                    config[key].get<std::int64_t>() > INT_MAX)
+                )) {
                 throw std::invalid_argument("JSON parameter must be an integer in range: " + key);
             }
+
             args.push_back("--" + key);
             args.push_back(std::to_string(config[key].get<int>()));
         }
@@ -92,6 +102,7 @@ std::vector<std::string> jsonArguments(const std::string& path) {
             if (!config[key].is_boolean()) {
                 throw std::invalid_argument("JSON parameter must be a boolean: " + key);
             }
+
             if (config[key].get<bool>()) {
                 args.push_back("--" + key);
             }
@@ -168,7 +179,7 @@ void validateArguments(const Arguments& args) {
     }
     if (!std::set<std::string>{"", "whole-majority", "edge-outward"}.contains(
         args.agents_corridor_decision
-        )) {
+    )) {
         throw std::invalid_argument("Unknown CSP corridor decision: " +
             args.agents_corridor_decision);
     }
@@ -188,12 +199,12 @@ std::optional<Arguments> parseArguments(
 ) {
     argparse::ArgumentParser program("MAPF");
 
-    program.add_argument("--parameters").help("load configuration from JSON");
+    program.add_argument("--parameters")
+        .help("load configuration from JSON");
     program.add_argument("--export-parameters")
-    .nargs(argparse::nargs_pattern::optional)
-    .implicit_value(std::string("exported-parameters.json"))
-    .help("export configuration to JSON (default: exported-parameters.json)");
-
+        .nargs(argparse::nargs_pattern::optional)
+        .implicit_value(std::string("exported-parameters.json"))
+        .help("export configuration to JSON (default: exported-parameters.json)");
     program.add_argument("map")
         .help("path to the map file");
     program.add_argument("scenario")
@@ -260,25 +271,32 @@ std::optional<Arguments> parseArguments(
         std::optional<std::string> export_path;
         std::optional<std::string> parameters_path;
         std::vector<std::string> cli = {input_args.front()};
+
         for (std::size_t i = 1; i < input_args.size(); ++i) {
             const auto& token = input_args[i];
+
             if (token == "--parameters" || token.starts_with("--parameters=")) {
                 if (parameters_path) {
                     throw std::invalid_argument("--parameters may only be specified once");
                 }
+
                 if (token == "--parameters") {
                     if (++i == input_args.size()) {
                         throw std::invalid_argument("--parameters requires a file name");
                     }
+
                     parameters_path = input_args[i];
                 } else {
                     parameters_path = token.substr(std::string("--parameters=").size());
                 }
-            } else if (token == "--export-parameters" ||
-                       token.starts_with("--export-parameters=")) {
+            } else if (
+                token == "--export-parameters" ||
+                token.starts_with("--export-parameters=")
+            ) {
                 if (export_path) {
                     throw std::invalid_argument("--export-parameters may only be specified once");
                 }
+
                 if (token != "--export-parameters") {
                     export_path = token.substr(std::string("--export-parameters=").size());
                 } else if (i + 1 < input_args.size() && !input_args[i + 1].starts_with("-")) {
@@ -286,6 +304,7 @@ std::optional<Arguments> parseArguments(
                 } else {
                     export_path = "exported-parameters.json";
                 }
+
                 if (export_path->empty()) {
                     throw std::invalid_argument("Export file name cannot be empty");
                 }
@@ -293,13 +312,17 @@ std::optional<Arguments> parseArguments(
                 cli.push_back(token);
             }
         }
+
         if (parameters_path) {
             if (cli.size() != 1) {
                 throw std::invalid_argument(
-                    "--parameters cannot be combined with CLI configuration arguments");
+                    "--parameters cannot be combined with CLI configuration arguments"
+                );
             }
+
             cli = jsonArguments(*parameters_path);
         }
+
         std::vector<char*> parsed_argv;
         for (auto& arg : cli) {
             parsed_argv.push_back(arg.data());
