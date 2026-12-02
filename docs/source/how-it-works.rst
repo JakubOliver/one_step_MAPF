@@ -37,19 +37,15 @@ cell at the same time, and two agents cannot exchange positions in one step. In 
 language thay cannot occupy same vertex and use same edge in the same turn (generation).
 An agent already at its goal can leave it to let another agent pass.
 
-The solver records the chosen positions as paths. A validator can check the map, moves
-and collisions; full validation also checks whether the agents reach their goals. A
-valid partial path is not necessarily a completed solution.
-
 *****************************************
  Grouping: who needs to decide together?
 *****************************************
 
-Solving for every agent in a single model can be unnecessarily expensive. Two agents
-need to be connected if they can choose the same destination in the next step. Adjacency
-also covers the possibility of swapping their positions. Agents connected directly or
-through others form a group, found with breadth-first search. Groups are recomputed at
-each step as agents move.
+Solving for every agent in a single model can be unnecessarily expensive, or even
+reasonable impossible for bigger instances. Two agents need to be connected if they can
+choose the same destination in the next step. Adjacency also covers the possibility of
+swapping their positions. Agents connected directly or through others form a group,
+found with breadth-first search. Groups are recomputed at each step as agents move.
 
 For example, if A can interact with B and B with C, all three must be in the same group
 even when A and C cannot interact directly. Otherwise, a decision made for B could
@@ -58,18 +54,15 @@ conflict with a decision in another group.
 The map matters as well as the distance between agents. Consider ``A . B``, where the
 dot is a free cell: both agents could move into that cell, so they must be connected. If
 it is a wall instead (``A # B``), there is no shared destination for this pair in one
-step. For diagonally positioned agents there are two possible intermediate cells; both
-must be blocked to eliminate their shared destinations. Removing such impossible
-interactions can split a group into smaller independent groups, although agents can
-still be connected indirectly through others. The grouping also keeps the relevant pairs
-for building the CSP constraints. The obstacle-aware change is described in `PR #30
+step. The grouping also keeps the relevant pairs for building the CSP constraints. The
+obstacle-aware change is described in `PR #30
 <https://github.com/JakubOliver/one_step_MAPF/pull/30>`_.
 
 The first grouping implementation did not always join all connected agents; this could
 create conflicts across groups and lose an agent. The BFS correction is described in `PR
 #7 <https://github.com/JakubOliver/one_step_MAPF/pull/7>`_. Grouping describes possible
-interaction in **one** step, not a permanent social group or a prediction of all future
-interactions.
+interaction in **one** step, not something permament that is shared across generations
+in computation.
 
 The resulting components are independent for the current step, but it is still an open
 performance question how best to process them:
@@ -86,10 +79,20 @@ performance question how best to process them:
   groups already have special handling. See `issue #28
   <https://github.com/JakubOliver/one_step_MAPF/issues/28>`_.
 
-These are research ideas, not implemented optimizations or established thresholds.
-Merging independent groups preserves the same one-step additive objective under the
-assumptions explained below, but need not select the same assignment when multiple
-solutions have equal cost.
+Another point of view is that we trie to make groups smaller and smaller, because when
+the group is small enough we can then process it without even running CSP. Because
+groups with one agents can be solved with choosing move with best fitness, this could
+greedy/heuristic approach could probably be also used for bigger groups, for example
+when two agents are only passing by, so we do no neet to resolve some conclict.
+
+In later stages of algorithm there is another benefit of smaller groups, because we do
+not need to process groups where all agents are already at their goals. And with smaller
+groups probability of this is higher.
+
+Agents at the goal can even make the groups smaller because when we have instance ``A .
+B``, and A is already at the goal, then we can create two groups, because without
+outside pressure the optimum for A is to stay at the goal and B can move only to
+adjacent cell (the middle cell), so we do not get an conflict.
 
 *****************************
  Encoding one group as a CSP
