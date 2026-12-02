@@ -57,13 +57,13 @@ CSP::CSP(
     std::function<bool()> interruption_requested,
     Fitness::DistanceFunction distance,
     CorridorDecision corridor_decision,
-    bool ant_headmap
+    bool ant_heatmap
 )
     : interruption_requested(std::move(interruption_requested)),
     fitness(std::move(fitness)),
     distance(std::move(distance)),
     corridor_decision(corridor_decision),
-    ant_headmap_enabled(ant_headmap) {
+    ant_heatmap_enabled(ant_heatmap) {
     if (!this->fitness) {
         throw std::invalid_argument(
             "CSP fitness function must be provided"
@@ -86,9 +86,9 @@ CSP::CSP(
     MemoryOptions memory,
     Fitness::DistanceFunction distance,
     CorridorDecision corridor_decision,
-    bool ant_headmap
+    bool ant_heatmap
 ) : CSP(std::move(fitness), std::move(interruption_requested), std::move(distance),
-        corridor_decision, ant_headmap) {
+        corridor_decision, ant_heatmap) {
     if ((memory.capacity == 0 && (!memory.prevent_immediate_return || memory.penalty != 0)) ||
         (memory.capacity > 0 && memory.penalty <= 0)) {
         throw std::invalid_argument("Invalid CSP memory configuration");
@@ -326,10 +326,10 @@ std::vector<AgentType> CSP::processGroupTyped(
         Agent candidate = agent;
         candidate.position = pos;
         auto cost = fitness(map, fitness_agents, candidate, is_staying);
-        if (headmap) {
-            const auto penalty = headmap->cost(pos);
+        if (heatmap) {
+            const auto penalty = heatmap->cost(pos);
             if (cost > std::numeric_limits<int64_t>::max() - penalty) {
-                throw std::overflow_error("CSP headmap penalty overflows fitness");
+                throw std::overflow_error("CSP heatmap penalty overflows fitness");
             }
             cost += penalty;
         }
@@ -656,9 +656,9 @@ std::vector<AgentPath>CSP::resolve_(
     if (recovery) {
         recovery->clear();
     }
-    headmap.reset();
-    if (ant_headmap_enabled) {
-        headmap.emplace();
+    heatmap.reset();
+    if (ant_heatmap_enabled) {
+        heatmap.emplace();
     }
     if (memory.prevent_immediate_return) {
         return resolveTyped<MemoryAgent, true>(map, scenarios);
@@ -773,10 +773,10 @@ std::vector<AgentPath> CSP::resolveTyped(
                 break;
             }
 
-            if (headmap) {
-                headmap->evaporate();
+            if (heatmap) {
+                heatmap->evaporate();
                 for (const auto& [position, agent] : updated_agents) {
-                    headmap->add(agent);
+                    heatmap->add(agent);
                 }
             }
 
@@ -919,10 +919,10 @@ std::vector<AgentPath> CSP::resolveTyped(
                                 next_indices.emplace(next, agent_indices.at(position));
                                 next_agents.emplace(next, std::move(next_agent));
                             }
-                            if (headmap) {
-                                headmap->evaporate();
+                            if (heatmap) {
+                                heatmap->evaporate();
                                 for (const auto& [position,
-                                                  agent] : next_agents) headmap->add(agent);
+                                                  agent] : next_agents) heatmap->add(agent);
                             }
                             agents = std::move(next_agents);
                             agent_indices = std::move(next_indices);

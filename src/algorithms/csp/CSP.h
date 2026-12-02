@@ -13,7 +13,7 @@
 #include <utility>
 
 #include "algorithms/csp/Fitness.h"
-#include "algorithms/csp/AntHeadmap.h"
+#include "algorithms/csp/AntHeatMap.h"
 #include "algorithms/csp/RecoveryDistance.h"
 #include "algorithms/csp/FullMapfRecovery.h"
 #include "algorithms/csp/Grouping.h"
@@ -48,7 +48,7 @@ public:
         std::function<bool()> interruption_requested,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
         CorridorDecision corridor_decision = CorridorDecision::Disabled,
-        bool ant_headmap = false
+        bool ant_heatmap = false
     );
     CSP(
         FitnessFunction fitness,
@@ -56,7 +56,7 @@ public:
         MemoryOptions memory,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
         CorridorDecision corridor_decision = CorridorDecision::Disabled,
-        bool ant_headmap = false
+        bool ant_heatmap = false
     );
 
     void setRecoveryDistance(
@@ -81,8 +81,8 @@ private:
     FitnessFunction fitness;
     Fitness::DistanceFunction distance;
     CorridorDecision corridor_decision;
-    bool ant_headmap_enabled = false;
-    std::optional<AntHeadmap> headmap;
+    bool ant_heatmap_enabled = false;
+    std::optional<AntHeatMap> heatmap;
     MemoryOptions memory{0, 0};
     std::shared_ptr<RecoveryDistance> recovery;
     std::size_t recovery_steps = 10;

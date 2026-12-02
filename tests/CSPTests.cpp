@@ -17,14 +17,14 @@
 class CSPTest : public ::testing::Test {
 protected:
     static void addPheromone(CSP& csp, const Agent& agent) {
-        if (!csp.headmap) {
-            csp.headmap.emplace();
+        if (!csp.heatmap) {
+            csp.heatmap.emplace();
         }
-        csp.headmap->add(agent);
+        csp.heatmap->add(agent);
     }
 
     static int64_t pheromoneAt(const CSP& csp, AgentCord position) {
-        return csp.headmap ? csp.headmap->cost(position) : 0;
+        return csp.heatmap ? csp.heatmap->cost(position) : 0;
     }
 
     template<typename AgentType>
@@ -247,22 +247,22 @@ TEST_F(CSPTest, SingleAgentEvaluatesOnlyValidCandidatesAndUsesFitness) {
     EXPECT_EQ(evaluated[1], std::make_pair(AgentCord(0, 1), false));
 }
 
-TEST(AntHeadmapTest, EvaporatesCapsAndSkipsAgentsAtGoal) {
-    AntHeadmap headmap;
+TEST(AntHeatMapTest, EvaporatesCapsAndSkipsAgentsAtGoal) {
+    AntHeatMap heatmap;
     const Agent moving({0, 0}, {1, 0});
     const Agent at_goal({1, 0}, {1, 0});
-    headmap.add(at_goal);
-    EXPECT_EQ(headmap.cost({1, 0}), 0);
-    headmap.add(moving);
-    EXPECT_EQ(headmap.cost({0, 0}), 2);
-    headmap.evaporate();
-    EXPECT_EQ(headmap.cost({0, 0}), 1);
-    headmap.evaporate();
-    EXPECT_EQ(headmap.cost({0, 0}), 0);
+    heatmap.add(at_goal);
+    EXPECT_EQ(heatmap.cost({1, 0}), 0);
+    heatmap.add(moving);
+    EXPECT_EQ(heatmap.cost({0, 0}), 2);
+    heatmap.evaporate();
+    EXPECT_EQ(heatmap.cost({0, 0}), 1);
+    heatmap.evaporate();
+    EXPECT_EQ(heatmap.cost({0, 0}), 0);
     for (int i = 0; i < 30; ++i) {
-        headmap.add(moving);
+        heatmap.add(moving);
     }
-    EXPECT_EQ(headmap.cost({0, 0}), AntHeadmap::maximum);
+    EXPECT_EQ(heatmap.cost({0, 0}), AntHeatMap::maximum);
 }
 
 TEST_F(CSPTest, PheromoneChangesCandidateChoice) {
