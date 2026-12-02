@@ -40,20 +40,25 @@ std::size_t RecoveryDistance::recompute(
             fields.emplace(agent.id, std::move(field));
         }
     }
+
     return fields.size();
 }
 
 uint64_t RecoveryDistance::distance(const Agent& agent) const {
     const auto it = fields.find(agent.id);
+
     if (it != fields.end()) {
         const auto value = it->second.at(agent.position.second * width + agent.position.first);
+
         if (value != Map::unreachable) {
             return static_cast<uint64_t>(value);
         }
+        
         // A candidate outside a reachable field should not look cheaper
         // than a valid detour merely because the static metric ignores an obstacle.
         return static_cast<uint64_t>(width * height) + fallback(agent);
     }
+
     return fallback(agent);
 }
 
