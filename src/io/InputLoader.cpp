@@ -47,6 +47,7 @@ Map InputLoader::loadMap(const std::string& fileName) {
         ) {
             char c = line[column];
 
+            // Add support for also other types of walls
             if (c == 'T') {
                 mapData[AgentCord{column, row}] = true;
             } else {
