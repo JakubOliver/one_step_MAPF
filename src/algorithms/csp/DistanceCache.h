@@ -4,7 +4,8 @@
 #include "model/Map.h"
 #include "model/Scenario.h"
 
-#include <cstdint>
+#include <cstddef>
+#include <limits>
 #include <map>
 #include <vector>
 
@@ -12,12 +13,14 @@ class DistanceCache {
 public:
     DistanceCache(const Map& map, const std::vector<Scenario>& scenarios);
 
-    int64_t distance(AgentCord position, AgentCord goal) const;
+    std::size_t distance(AgentCord position, AgentCord goal) const;
 
 private:
+    static constexpr std::size_t unreachable = std::numeric_limits<std::size_t>::max();
+
     std::size_t width;
     std::size_t height;
-    std::map<AgentCord, std::vector<int64_t>> distances;
+    std::map<AgentCord, std::vector<std::size_t>> distances;
 };
 
 #endif // MAPF_DISTANCE_CACHE_H
