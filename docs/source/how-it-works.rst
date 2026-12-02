@@ -94,6 +94,11 @@ B``, and A is already at the goal, then we can create two groups, because withou
 outside pressure the optimum for A is to stay at the goal and B can move only to
 adjacent cell (the middle cell), so we do not get an conflict.
 
+Group can be represented also as an strongly connected component in the graph of
+possible occupations in the future step. This also bring up different than matrix/grid
+representation of the map, because we also can use some graph based, for which is this
+characteristic of groups even better, but prings up some technical overhead etc.
+
 *****************************
  Encoding one group as a CSP
 *****************************
@@ -116,17 +121,15 @@ Mathematical formulation
 ========================
 
 For a group :math:`G`, let :math:`p_i` be the current position of agent :math:`i`, and
-let :math:`N(p_i)` be its orthogonally adjacent traversable cells. Its next-position
-variable :math:`q_i` has domain
+let :math:`N(p_i)` be its adjacent cells. Its next-position variable :math:`q_i` has
+domain
 
 .. math::
 
     q_i \in D_i = \{p_i\} \cup N(p_i), \qquad i \in G.
 
-When immediate returns are forbidden, the previous position is removed from :math:`D_i`
-if it is a move candidate; waiting remains allowed. In the solver, each cell
-:math:`(x,y)` is encoded as the integer :math:`x + yW`, where :math:`W` is the map
-width.
+In the solver, each cell :math:`(x,y)` is encoded as the integer :math:`x + yW`, where
+:math:`W` is the map width.
 
 To exclude vertex collisions and edge swaps, a valid assignment satisfies
 
@@ -140,6 +143,15 @@ These equations describe the logical conditions for all pairs. The actual model 
 ``AllDifferent`` for components of overlapping domains and adds forbidden swap
 assignments only where the swap is possible. Pairs whose domains cannot conflict need no
 explicit pairwise constraint.
+
+- This more efective encoding was not present in the first versions, where we created
+  these formulas for each agent in the groups. Which is also correct from the CSP point
+  of view, but these formulas are not necessary and gives another complexity and
+  overhead to the solver. With smarter encoding we saw major improvements in resolving
+  bigger maps (to be more precise the factor is density of the agents rather than size)
+  where for example at the map `empty-32x32`, so empty 32x32 grid, with over 500 agents
+  with the first encoding the solver was not usable, but with the smarter one we can get
+  around one second per iteration.
 
 For each agent, the model enumerates candidates :math:`d_{i,0},\ldots, d_{i,m_i-1}` and
 their corresponding costs :math:`c_{i,0},\ldots, c_{i,m_i-1}`. A candidate index
@@ -170,17 +182,9 @@ The model is used for groups with multiple agents unless all are already at thei
 Those complete groups wait, while a single agent is evaluated directly without
 constructing a CP-SAT model.
 
-Consider two adjacent agents A and B. Choosing B's current cell for A and A's current
-cell for B would produce different destinations, but is forbidden as an edge swap. A can
-move into B's cell if B moves elsewhere and the other constraints allow it. If everyone
-waits, a valid group has a collision-free choice; nevertheless, an interrupted solve may
-not return an optimal step.
-
 The objective is optimal for the **current group and current step**. It does not
 optimize complete paths or prove that agents will eventually reach their goals.
-Independent groups have no possible one-step collision between them; their separate
-additive objectives can therefore be combined for that step. This observation does not
-establish global path optimality.
+Independent groups have no possible one-step collision between them.
 
 ******************************
  Fitness, distance and memory
