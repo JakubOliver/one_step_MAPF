@@ -646,3 +646,15 @@ Source: `BFS benchmark results <https://github.com/JakubOliver/one_step_MAPF/iss
 Source: `Additional benchmark results <https://github.com/JakubOliver/one_step_MAPF/issues/19#issuecomment-7201438309>`_.
 
 
+
+Proposed storage for algorithm runs
+-----------------------------------
+
+The repository contains an initial metadata ingestion service in
+``benchmark_api``. It is intended for normal executions of the main MAPF
+program, not the CSV benchmark described above. A separate client supplies
+metadata over the API; the service does not execute algorithms. The current
+stage does not integrate GitHub Actions, upload trajectories, or implement a
+web interface. See ``benchmark_api/README.md`` for the data contract, setup,
+and current verification limits. CESNET S3 storage is planned for a later
+stage.
