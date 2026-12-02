@@ -25,10 +25,13 @@ bool Map::isInCorridor(AgentCord pos) const {
     if (!isInBounds(pos) || isBlocked(pos)) {
         return false;
     }
+
     const auto [x, y] = pos;
+
     const bool up = y == 0 || isBlocked(x, y - 1);
     const bool right = x == width - 1 || isBlocked(x + 1, y);
     const bool down = y == height - 1 || isBlocked(x, y + 1);
     const bool left = x == 0 || isBlocked(x - 1, y);
+
     return (up && down) || (left && right);
 }
