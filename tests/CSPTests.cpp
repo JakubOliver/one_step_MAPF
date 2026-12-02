@@ -929,7 +929,7 @@ TEST_F(CSPTest, ImmediateReturnIsPreventedAcrossIterations) {
 
 namespace {
 
-std::optional<util::Arguments> parseTestArguments(
+std::optional<io::Arguments> parseTestArguments(
     std::vector<std::string> arguments,
     bool visualizer_available = true
 ) {
@@ -937,7 +937,7 @@ std::optional<util::Arguments> parseTestArguments(
     for (auto& argument : arguments) {
         argv.push_back(argument.data());
     }
-    return util::parseArguments(
+    return io::parseArguments(
         static_cast<int>(argv.size()),
         argv.data(),
         visualizer_available

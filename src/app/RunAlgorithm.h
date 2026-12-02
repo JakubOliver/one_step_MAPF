@@ -11,7 +11,7 @@
 namespace app {
 
 std::vector<AgentPath> runAlgorithm(
-    const util::Arguments& arguments,
+    const io::Arguments& arguments,
     const Map& map,
     const std::vector<Scenario>& scenarios
 );

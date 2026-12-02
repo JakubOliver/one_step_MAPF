@@ -12,7 +12,7 @@
 #endif
 
 int main(int argc, char** argv) {
-    auto arguments = util::parseArguments(argc, argv, MAPF_WITH_VISUALIZER);
+    auto arguments = io::parseArguments(argc, argv, MAPF_WITH_VISUALIZER);
     if (!arguments) {
         return 1;
     }

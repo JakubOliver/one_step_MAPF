@@ -6,7 +6,7 @@
 #include <iostream>
 #include <stdexcept>
 
-namespace util {
+namespace io {
 
 std::optional<Arguments> parseArguments(
     int argc,
@@ -16,90 +16,97 @@ std::optional<Arguments> parseArguments(
     argparse::ArgumentParser program("MAPF");
 
     program.add_argument("map")
-    .help("path to the map file");
+        .help("path to the map file");
     program.add_argument("scenario")
-    .help("path to the scenario file");
+        .help("path to the scenario file");
     program.add_argument("--algorithm")
-    .default_value("PriorityPlanning");
+        .default_value("PriorityPlanning");
     program.add_argument("--fitness")
-    .default_value("manhattan")
-    .help("CSP fitness function");
+        .default_value("manhattan")
+        .help("CSP fitness function");
     program.add_argument("--distance")
-    .default_value("manhattan")
-    .help("CSP distance: manhattan, shortest-path, lazy-bfs, lazy-astar, astar or lazy-jps");
+        .default_value("manhattan")
+        .help("CSP distance: manhattan, shortest-path, lazy-bfs, lazy-astar, astar or lazy-jps");
     program.add_argument("--heatmap")
-    .default_value(std::string(""))
-    .help("CSP heatmap: ants (disabled by default)");
+        .default_value(std::string(""))
+        .help("CSP heatmap: ants (disabled by default)");
     program.add_argument("--agents-corridor-decision")
-    .default_value(std::string(""))
-    .help("CSP corridor direction: whole-majority or edge-outward (disabled by default)");
+        .default_value(std::string(""))
+        .help("CSP corridor direction: whole-majority or edge-outward (disabled by default)");
     program.add_argument("--replan-stagnation-steps")
-    .default_value(10)
-    .scan<'i', int>()
-    .help("Completed steps without a new maximum of agents at goal before replanning");
+        .default_value(10)
+        .scan<'i', int>()
+        .help("Completed steps without a new maximum of agents at goal before replanning");
     program.add_argument("--replan-all-agents")
-    .default_value(false)
-    .implicit_value(true)
-    .help("Treat all other agents as obstacles when replanning");
+        .default_value(false)
+        .implicit_value(true)
+        .help("Treat all other agents as obstacles when replanning");
     program.add_argument("--full-mapf-enabled")
-    .default_value(false)
-    .implicit_value(true)
-    .help("Enable experimental multi-step local MAPF recovery");
+        .default_value(false)
+        .implicit_value(true)
+        .help("Enable experimental multi-step local MAPF recovery");
     program.add_argument("--full-mapf-region")
-    .default_value("two-cycles")
-    .help("Full MAPF region: two-cycles or growing-radius");
+        .default_value("two-cycles")
+        .help("Full MAPF region: two-cycles or growing-radius");
     program.add_argument("--full-mapf-objective")
-    .default_value("goal")
-    .help("Full MAPF objective: goal or minimize");
+        .default_value("goal")
+        .help("Full MAPF objective: goal or minimize");
     program.add_argument("--full-mapf-horizon")
-    .default_value(0)
-    .scan<'i', int>()
-    .help("Full MAPF horizon (0: automatic for goal, 16 for minimize)");
+        .default_value(0)
+        .scan<'i', int>()
+        .help("Full MAPF horizon (0: automatic for goal, 16 for minimize)");
     program.add_argument("--memory-size")
-    .default_value(0)
-    .scan<'i', int>()
-    .help("CSP recent-position memory size (0 disables memory)");
+        .default_value(0)
+        .scan<'i', int>()
+        .help("CSP recent-position memory size (0 disables memory)");
     program.add_argument("--memory-penalty")
-    .default_value(1)
-    .scan<'i', int>()
-    .help("CSP penalty for moving to a remembered position");
+        .default_value(1)
+        .scan<'i', int>()
+        .help("CSP penalty for moving to a remembered position");
     program.add_argument("--prevent-immediate-return")
-    .default_value(false)
-    .implicit_value(true)
-    .help("CSP forbids returning to the previous position immediately");
+        .default_value(false)
+        .implicit_value(true)
+        .help("CSP forbids returning to the previous position immediately");
     program.add_argument("--visualize")
-    .default_value(false)
-    .implicit_value(true);
+        .default_value(false)
+        .implicit_value(true);
     program.add_argument("--output")
-    .default_value(AGENT_PATH_FILE_NAME);
+        .default_value(AGENT_PATH_FILE_NAME);
     program.add_argument("--validate")
-    .default_value(false)
-    .implicit_value(true);
+        .default_value(false)
+        .implicit_value(true);
 
     try {
         program.parse_args(argc, argv);
 
         const auto& heatmap = program.get<std::string>("--heatmap");
         if (!heatmap.empty() && heatmap != "ants") {
-            throw std::invalid_argument("Unknown heatmap: " + heatmap +
-                ". Available heatmaps: ants");
+            throw std::invalid_argument(
+                "Unknown heatmap: " + heatmap + ". Available heatmaps: ants"
+            );
         }
+
         if (!heatmap.empty() && program.get<std::string>("--algorithm") != "CSP") {
             throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
         }
+
         if (program.get<bool>("--full-mapf-enabled") &&
             program.get<std::string>("--algorithm") != "CSP") {
             throw std::invalid_argument(
-                "--full-mapf-enabled is only supported with --algorithm CSP");
+                "--full-mapf-enabled is only supported with --algorithm CSP"
+            );
         }
+
         const auto& region = program.get<std::string>("--full-mapf-region");
         if (region != "two-cycles" && region != "growing-radius") {
             throw std::invalid_argument("Unknown full MAPF region: " + region);
         }
+
         const auto& objective = program.get<std::string>("--full-mapf-objective");
         if (objective != "goal" && objective != "minimize" && objective != "minimaze") {
             throw std::invalid_argument("Unknown full MAPF objective: " + objective);
         }
+
         if (program.get<int>("--full-mapf-horizon") < 0) {
             throw std::invalid_argument("Full MAPF horizon must be non-negative");
         }
@@ -139,4 +146,4 @@ std::optional<Arguments> parseArguments(
     };
 }
 
-} // namespace util
+} // namespace io
