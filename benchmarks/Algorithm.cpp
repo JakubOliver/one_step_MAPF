@@ -1,7 +1,7 @@
 #include "Benchmark.h"
 
 #include "algorithms/csp/CSP.h"
-#include "algorithms/csp/Fitness.h"
+#include "algorithms/csp/fitness/Fitness.h"
 #include "validation/Validator.h"
 
 #include <iostream>

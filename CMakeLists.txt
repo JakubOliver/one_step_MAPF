@@ -362,7 +362,7 @@ if(BUILD_TESTING)
             CONFIGURE_DEPENDS
             tests/*.cpp
     )
-    list(REMOVE_ITEM TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/CSPIntegrationTests.cpp")
+    list(REMOVE_ITEM TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/csp/CSPIntegrationTests.cpp")
 
     add_executable(
             mapf_tests
@@ -381,7 +381,7 @@ if(BUILD_TESTING)
 
     if(MAPF_BUILD_INTEGRATION_TESTS)
         file(COPY tests/fixtures/csp DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/test-fixtures")
-        add_executable(csp_integration_tests tests/CSPIntegrationTests.cpp)
+        add_executable(csp_integration_tests tests/csp/CSPIntegrationTests.cpp)
         target_link_libraries(csp_integration_tests PRIVATE mapf_core GTest::gtest_main)
         gtest_discover_tests(
                 csp_integration_tests

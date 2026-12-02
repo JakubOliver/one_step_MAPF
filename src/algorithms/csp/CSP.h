@@ -13,13 +13,13 @@
 #include <string>
 #include <utility>
 
-#include "algorithms/csp/Fitness.h"
-#include "algorithms/csp/AntHeatMap.h"
-#include "algorithms/csp/RecoveryDistance.h"
-#include "algorithms/csp/FullMapfRecovery.h"
-#include "algorithms/csp/Grouping.h"
+#include "algorithms/csp/fitness/Fitness.h"
+#include "algorithms/csp/memory/AntHeatMap.h"
+#include "algorithms/csp/recovery/RecoveryDistance.h"
+#include "algorithms/csp/recovery/full_mapf/FullMapfRecovery.h"
+#include "algorithms/csp/grouping/Grouping.h"
 #include "model/Agent.h"
-#include "algorithms/csp/MemoryAgent.h"
+#include "algorithms/csp/memory/MemoryAgent.h"
 #include "algorithms/Algorithm.h"
 
 class CSPTest;
