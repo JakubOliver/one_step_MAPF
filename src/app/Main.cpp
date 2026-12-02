@@ -12,7 +12,7 @@
 #endif
 
 int main(int argc, char** argv) {
-    auto arguments = util::parseArguments(argc, argv, MAPF_WITH_VISUALIZER);
+    auto arguments = io::parseArguments(argc, argv, MAPF_WITH_VISUALIZER);
     if (!arguments) {
         return 1;
     }
@@ -24,7 +24,7 @@ int main(int argc, char** argv) {
 
     std::vector<AgentPath> agents;
     try {
-        agents = util::runAlgorithm(*arguments, map, scenarios);
+        agents = app::runAlgorithm(*arguments, map, scenarios);
     } catch (const std::exception& err) {
         std::cerr << err.what() << std::endl;
         return 1;
@@ -38,6 +38,7 @@ int main(int argc, char** argv) {
             scenarios,
             agents
         );
+
         if (!is_valid) {
             std::cerr << "Validation failed";
             if (validation_error.has_value()) {
@@ -46,17 +47,20 @@ int main(int argc, char** argv) {
             std::cerr << std::endl;
             return 1;
         }
+
         std::cout << "Validation successful." << std::endl;
     }
 
 #if MAPF_WITH_VISUALIZER
     if (arguments->visualize) {
         char visualizer_name[] = "mapf-visualizer";
+        
         char* visualizer_argv[] = {
             visualizer_name,
             arguments->map_file.data(),
             arguments->output_file.data()
         };
+
         Visualizer::run(3, visualizer_argv);
     }
 #endif

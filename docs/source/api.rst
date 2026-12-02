@@ -41,10 +41,10 @@ Algorithms
 .. doxygenfile:: algorithms/csp/CSP.h
    :project: one_step_MAPF
 
-.. doxygenfile:: algorithms/csp/Fitness.h
+.. doxygenfile:: algorithms/csp/fitness/Fitness.h
    :project: one_step_MAPF
 
-.. doxygenfile:: algorithms/csp/Grouping.h
+.. doxygenfile:: algorithms/csp/grouping/Grouping.h
    :project: one_step_MAPF
 
 .. doxygenfile:: algorithms/priority_planning/PriorityPlanning.h

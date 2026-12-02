@@ -8,6 +8,10 @@ goals or the run is interrupted. The separate priority-planning algorithm
 provides a baseline. This page describes the implementation on the main branch;
 the :doc:`research diary <research-progress>` follows how it developed.
 
+The CSP implementation separates the run loop, group solver, candidate
+evaluation, corridor decisions and recovery orchestration. Template
+implementations live in internal headers so the agent variants can share them.
+
 .. graphviz::
 
    digraph iteration {
@@ -304,6 +308,9 @@ distance to every reachable cell in time proportional to the traversable grid
 and its edges. Agents sharing a goal can share the resulting field. The
 up-front work and memory grow with the number of distinct goals; subsequent
 queries are inexpensive lookups.
+
+Static distance precomputation and stagnation recovery use the same full-field
+BFS; recovery supplies additional temporary obstacles for each agent.
 
 A point-to-point A* search can explore fewer cells for one query, but the CSP
 may ask for distances from many candidate positions over many iterations.

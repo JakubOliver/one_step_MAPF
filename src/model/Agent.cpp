@@ -38,32 +38,33 @@ void Agent::updateStagnation(std::uint64_t distance, bool left_goal) {
     if (!best_distance || left_goal || distance < *best_distance) {
         best_distance = distance;
         stagnation_count = 0;
-    } else if (!isAtGoal() && stagnation_count < std::numeric_limits<std::size_t>::max()) {
+    } else if (
+        !isAtGoal() && 
+        stagnation_count < std::numeric_limits<std::size_t>::max()
+    ) {
         ++stagnation_count;
     }
 }
 
-std::generator<AgentCord> Agent::getNeighbors() const {
-    auto [x, y] = position;
-
-    auto validMove = [](std::size_t value, int delta)
-        -> std::optional<std::size_t>
-    {
-        if (delta < 0) {
-            auto d = static_cast<std::size_t>(-delta);
-            if (value < d)
-                return std::nullopt;
-
-            return value - d;
-        }
-
-        auto d = static_cast<std::size_t>(delta);
-
-        if (value > std::numeric_limits<std::size_t>::max() - d)
+std::optional<std::size_t> Agent::validMove(std::size_t value, int delta) {
+    if (delta < 0) {
+        auto d = static_cast<std::size_t>(-delta);
+        if (value < d)
             return std::nullopt;
 
-        return value + d;
-    };
+        return value - d;
+    }
+
+    auto d = static_cast<std::size_t>(delta);
+
+    if (value > std::numeric_limits<std::size_t>::max() - d)
+        return std::nullopt;
+
+    return value + d;
+}
+
+std::generator<AgentCord> Agent::getNeighbors() const {
+    auto [x, y] = position;
 
     for (auto [dx, dy] : canMoves) {
         for (int distance : {1, 2}) {
@@ -87,25 +88,6 @@ std::generator<AgentCord> Agent::getNeighbors() const {
 std::generator<AgentCord> Agent::getMoveTo() const {
     auto [x, y] = position;
 
-    auto validMove = [](std::size_t value, int delta)
-        -> std::optional<std::size_t>
-    {
-        if (delta < 0) {
-            auto d = static_cast<std::size_t>(-delta);
-            if (value < d)
-                return std::nullopt;
-
-            return value - d;
-        }
-
-        auto d = static_cast<std::size_t>(delta);
-
-        if (value > std::numeric_limits<std::size_t>::max() - d)
-            return std::nullopt;
-
-        return value + d;
-    };
-
     for (auto [dx, dy] : canMoves) {
         auto nx = validMove(x, dx);
         auto ny = validMove(y, dy);
@@ -116,10 +98,13 @@ std::generator<AgentCord> Agent::getMoveTo() const {
 }
 
 bool Agent::isValidMove(AgentCord from, AgentCord to) {
-    const auto xDistance = from.first > to.first
+    const auto xDistance = 
+        from.first > to.first
         ? from.first - to.first
         : to.first - from.first;
-    const auto yDistance = from.second > to.second
+
+    const auto yDistance = 
+        from.second > to.second
         ? from.second - to.second
         : to.second - from.second;
 

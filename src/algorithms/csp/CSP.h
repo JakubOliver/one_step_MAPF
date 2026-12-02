@@ -9,19 +9,21 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 
-#include "algorithms/csp/Fitness.h"
-#include "algorithms/csp/AntHeadmap.h"
-#include "algorithms/csp/RecoveryDistance.h"
-#include "algorithms/csp/FullMapfRecovery.h"
-#include "algorithms/csp/Grouping.h"
+#include "algorithms/csp/fitness/Fitness.h"
+#include "algorithms/csp/memory/AntHeatMap.h"
+#include "algorithms/csp/recovery/RecoveryDistance.h"
+#include "algorithms/csp/recovery/full_mapf/FullMapfRecovery.h"
+#include "algorithms/csp/grouping/Grouping.h"
 #include "model/Agent.h"
-#include "algorithms/csp/MemoryAgent.h"
+#include "algorithms/csp/memory/MemoryAgent.h"
 #include "algorithms/Algorithm.h"
 
 class CSPTest;
+class RecoveryProgress;
 
 class CSP : public Algorithm {
 private:
@@ -48,7 +50,7 @@ public:
         std::function<bool()> interruption_requested,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
         CorridorDecision corridor_decision = CorridorDecision::Disabled,
-        bool ant_headmap = false
+        bool ant_heatmap = false
     );
     CSP(
         FitnessFunction fitness,
@@ -56,7 +58,7 @@ public:
         MemoryOptions memory,
         Fitness::DistanceFunction distance = Fitness::manhattanDistance,
         CorridorDecision corridor_decision = CorridorDecision::Disabled,
-        bool ant_headmap = false
+        bool ant_heatmap = false
     );
 
     void setRecoveryDistance(
@@ -81,8 +83,8 @@ private:
     FitnessFunction fitness;
     Fitness::DistanceFunction distance;
     CorridorDecision corridor_decision;
-    bool ant_headmap_enabled = false;
-    std::optional<AntHeadmap> headmap;
+    bool ant_heatmap_enabled = false;
+    std::optional<AntHeatMap> heatmap;
     MemoryOptions memory{0, 0};
     std::shared_ptr<RecoveryDistance> recovery;
     std::size_t recovery_steps = 10;
@@ -102,6 +104,23 @@ private:
     std::vector<AgentType> processGroupTyped(
         const Group<AgentType>& group,
         const Map& map
+    );
+
+    template<typename AgentType, bool PreventImmediateReturn>
+    class RecoveryRunner;
+
+    template<typename AgentType, bool PreventImmediateReturn>
+    void runRecovery(
+        const Map& map,
+        std::map<AgentCord, AgentType>& agents,
+        std::map<AgentCord, std::size_t>& agent_indices,
+        std::vector<std::vector<AgentCord>>& paths,
+        RecoveryProgress& progress,
+        std::size_t& iteration,
+        std::size_t& unsuccessful_replans,
+        std::size_t& full_mapf_calls,
+        std::mt19937& recovery_random,
+        bool& iteration_interrupted
     );
 
     template<typename AgentType, bool PreventImmediateReturn = false>

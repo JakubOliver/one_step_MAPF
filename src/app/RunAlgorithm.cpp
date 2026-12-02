@@ -7,24 +7,26 @@
 #include <stdexcept>
 #include <utility>
 
-namespace util {
+namespace app {
 
 std::vector<AgentPath> runAlgorithm(
-    const Arguments& arguments,
+    const io::Arguments& arguments,
     const Map& map,
     const std::vector<Scenario>& scenarios
 ) {
-    validateArguments(arguments);
+    io::validateArguments(arguments);
 
     if (arguments.algorithm == "PriorityPlanning") {
         return PriorityPlanning().resolve(map, scenarios);
     }
+
     if (arguments.algorithm != "CSP") {
         throw std::invalid_argument("Unknown algorithm: " + arguments.algorithm);
     }
 
-    InterruptHandler interrupt_handler;
+    util::InterruptHandler interrupt_handler;
     CSP::CorridorDecision corridor_decision;
+
     if (arguments.agents_corridor_decision.empty()) {
         corridor_decision = CSP::CorridorDecision::Disabled;
     } else if (arguments.agents_corridor_decision == "whole-majority") {
@@ -32,52 +34,78 @@ std::vector<AgentPath> runAlgorithm(
     } else if (arguments.agents_corridor_decision == "edge-outward") {
         corridor_decision = CSP::CorridorDecision::EdgeOutward;
     } else {
-        throw std::invalid_argument("Unknown CSP corridor decision: " +
-            arguments.agents_corridor_decision);
+        throw std::invalid_argument(
+            "Unknown CSP corridor decision: " + arguments.agents_corridor_decision
+        );
     }
     // Preserve the original shortest-path fitness as an alias for linear cost.
     const bool shortest_path_alias = arguments.fitness == "shortest-path";
+
     const auto& fitness_name = shortest_path_alias ? std::string("manhattan") : arguments.fitness;
     const auto& distance_name =
         shortest_path_alias ? std::string("shortest-path") : arguments.distance;
+
     Fitness::FitnessFunction fitness;
     Fitness::DistanceFunction distance = Fitness::manhattanDistance;
+
     if (distance_name == "manhattan") {
         fitness = Fitness::getFitness(fitness_name, distance);
-    } else if (distance_name == "shortest-path" || distance_name == "lazy-bfs" ||
-               distance_name == "lazy-astar" || distance_name == "astar" ||
-               distance_name == "lazy-jps") {
+    } else if (
+        distance_name == "shortest-path" || distance_name == "lazy-bfs" || //TODO: rewrite into some in
+        distance_name == "lazy-astar" || distance_name == "astar" ||
+        distance_name == "lazy-jps"
+    ) {
         const auto method = distance_name == "shortest-path" ? "bfs" : distance_name;
+
         distance = Fitness::shortestPathDistance(map, scenarios, method);
         fitness = Fitness::getFitness(fitness_name, distance);
     } else {
         throw std::invalid_argument("Unknown CSP distance: " + distance_name);
     }
+
     auto terminal_fitness = fitness;
     auto recovery = std::make_shared<RecoveryDistance>(distance);
-    const auto region = arguments.full_mapf_region == "growing-radius"
+
+    const auto region = 
+        arguments.full_mapf_region == "growing-radius"
         ? FullMapfRecovery::RegionStrategy::GrowingRadius :
         FullMapfRecovery::RegionStrategy::TwoCycles;
-    const auto objective = arguments.full_mapf_objective == "goal"
-        ? FullMapfRecovery::Objective::Goal : FullMapfRecovery::Objective::Minimize;
+
+    const auto objective = 
+        arguments.full_mapf_objective == "goal"
+        ? FullMapfRecovery::Objective::Goal : 
+        FullMapfRecovery::Objective::Minimize;
+
     const Fitness::DistanceFunction fitness_distance = [recovery](const Agent& agent) {
         return recovery->distance(agent);
     };
+
     fitness = Fitness::getFitness(fitness_name, fitness_distance);
+
     auto interrupted = [&interrupt_handler]() {
         return interrupt_handler.wasInterrupted();
     };
+
     if (arguments.memory_size == 0 && !arguments.prevent_immediate_return) {
-        CSP solver(std::move(fitness), interrupted, std::move(distance), corridor_decision,
-                   arguments.heatmap == "ants");
-        solver.setRecoveryDistance(recovery,
+        CSP solver(
+            std::move(fitness), 
+            interrupted, 
+            std::move(distance), 
+            corridor_decision,
+            arguments.heatmap == "ants"
+        );
+
+        solver.setRecoveryDistance(
+            recovery,
             static_cast<std::size_t>(arguments.replan_stagnation_steps),
-            arguments.replan_all_agents);
+            arguments.replan_all_agents
+        );
         solver.setFullMapfEnabled(arguments.full_mapf_enabled);
         solver.setFullMapfRegion(region);
         solver.setFullMapfObjective(objective);
         solver.setFullMapfHorizon(static_cast<std::size_t>(arguments.full_mapf_horizon));
         solver.setFullMapfFitness(std::move(terminal_fitness));
+
         return solver.resolve(map, scenarios);
     }
 
@@ -93,15 +121,19 @@ std::vector<AgentPath> runAlgorithm(
         corridor_decision,
         arguments.heatmap == "ants"
     );
-    solver.setRecoveryDistance(recovery,
+
+    solver.setRecoveryDistance(
+        recovery,
         static_cast<std::size_t>(arguments.replan_stagnation_steps),
-        arguments.replan_all_agents);
+        arguments.replan_all_agents
+    );
     solver.setFullMapfEnabled(arguments.full_mapf_enabled);
     solver.setFullMapfRegion(region);
     solver.setFullMapfObjective(objective);
     solver.setFullMapfHorizon(static_cast<std::size_t>(arguments.full_mapf_horizon));
     solver.setFullMapfFitness(std::move(terminal_fitness));
+
     return solver.resolve(map, scenarios);
 }
 
-} // namespace util
+} // namespace app

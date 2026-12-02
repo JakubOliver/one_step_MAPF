@@ -16,6 +16,7 @@ void Exporter::export_agents(
         maxPathSize = std::max(maxPathSize, agent.getLength());
     }
 
+    // TODO: Check that the output file opens and is written successfully.
     std::ofstream file(outputFile);
 
     file << "goals=";

@@ -9,14 +9,19 @@
 
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 //TODO: add precomputation for all nodes
 
 class Map {
 public:
+    static constexpr std::size_t unreachable = std::numeric_limits<std::size_t>::max();
+
     const std::string type;
     const std::size_t height;
     const std::size_t width;
@@ -27,6 +32,10 @@ public:
     bool isBlocked(std::size_t x, std::size_t y) const;
     bool isBlocked(AgentCord pos) const;
     bool isInCorridor(AgentCord pos) const;
+    std::vector<std::size_t> distancesFrom(
+        AgentCord origin,
+        const std::set<AgentCord>& obstacles = {}
+    ) const;
 
     void print(std::ostream& os) const {
         os << "Map: " << type << " " << height << " " << width;

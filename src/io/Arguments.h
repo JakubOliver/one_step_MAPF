@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-namespace util {
+namespace io {
 
 struct Arguments {
     std::string map_file;
@@ -36,6 +36,6 @@ std::optional<Arguments> parseArguments(
     bool visualizer_available
 );
 
-} // namespace util
+} // namespace io
 
 #endif // MAPF_ARGUMENTS_H

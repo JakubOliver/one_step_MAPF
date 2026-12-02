@@ -18,22 +18,27 @@ private:
         const std::vector<AgentPath>& paths,
         bool require_goal
     );
+
     static std::pair<bool, std::optional<std::string>> validatePaths(
         const Map& map,
         const std::vector<Scenario>& scenarios,
         const std::vector<AgentPath>& paths,
         bool require_goal
     );
+
     static std::optional<std::string> pathsUseValidPositions(
         const Map& map,
         const std::vector<AgentPath>& paths
     );
+
     static std::optional<std::string> pathsUseValidMoves(
         const std::vector<AgentPath>& paths
     );
+
     static std::optional<std::string> pathsHaveNoVertexCollisions(
         const std::vector<AgentPath>& paths
     );
+
     static std::optional<std::string> pathsHaveNoEdgeCollisions(
         const std::vector<AgentPath>& paths
     );

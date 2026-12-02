@@ -28,6 +28,8 @@ private:
     static const std::array<std::pair<int, int>, 4> canMoves;
     static const std::array<std::pair<int, int>, 4> diagMoves;
 
+    static std::optional<std::size_t> validMove(std::size_t value, int delta);
+
 public:
     AgentCord position;
     AgentCord goal;

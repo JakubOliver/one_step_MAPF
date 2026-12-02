@@ -19,6 +19,7 @@ std::pair<Map, std::vector<Scenario>> InputLoader::loadInput(
 }
 
 Map InputLoader::loadMap(const std::string& fileName) {
+    // TODO: Check that the file opens and its header is read successfully.
     std::fstream mapFile(fileName);
 
     std::string typeKey, type;
@@ -34,8 +35,6 @@ Map InputLoader::loadMap(const std::string& fileName) {
     mapFile >> mapKey;
     mapFile.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
 
-    //TOOD: add validation
-
     std::map<AgentCord, bool> mapData;
     std::string line;
     std::size_t row = 0;
@@ -47,6 +46,7 @@ Map InputLoader::loadMap(const std::string& fileName) {
         ) {
             char c = line[column];
 
+            // Add support for also other types of walls
             if (c == 'T') {
                 mapData[AgentCord{column, row}] = true;
             } else {

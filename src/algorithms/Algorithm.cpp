@@ -13,6 +13,7 @@ std::vector<AgentPath> Algorithm::resolve(const Map& map, const std::vector<Scen
 
     auto end = std::chrono::steady_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+
     std::cout << "Time: " << duration.count() << " ms" << std::endl;
 
     return agents;
