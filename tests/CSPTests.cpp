@@ -3,6 +3,7 @@
 #include <iostream>
 #include <limits>
 #include <sstream>
+#include <tuple>
 #include <vector>
 
 #include "model/Agent.h"
@@ -376,6 +377,68 @@ TEST_F(CSPTest, SingleAgentCanPreferStaying) {
 
     ASSERT_EQ(updated.size(), 1);
     EXPECT_EQ(updated[0].position, AgentCord(0, 0));
+}
+
+TEST_F(CSPTest, SingleAgentKeepsFirstCandidateWhenFitnessIsTied) {
+    const Map map{
+        .type = "test",
+        .height = 1,
+        .width = 2,
+        .map = {{{0, 0}, false}, {{1, 0}, false}}
+    };
+    const std::vector<Agent> agents = {{{0, 0}, {1, 0}}};
+    CSP csp(
+        [](const Map&, const std::vector<Agent>&, const Agent&, bool) -> int64_t {
+            return 0;
+        },
+        [] { return false; }
+    );
+
+    const auto updated = processGroup(csp, agents, map);
+
+    ASSERT_EQ(updated.size(), 1);
+    EXPECT_EQ(updated.front().position, AgentCord(0, 0));
+}
+
+TEST_F(CSPTest, GroupEvaluatesValidCandidatesInAgentAndMoveOrder) {
+    const Map map{
+        .type = "test",
+        .height = 2,
+        .width = 3,
+        .map = {
+            {{0, 0}, false}, {{1, 0}, false}, {{2, 0}, false},
+            {{0, 1}, false}, {{1, 1}, false}, {{2, 1}, false}
+        }
+    };
+    const std::vector<Agent> agents = {
+        {{0, 0}, {2, 0}},
+        {{1, 0}, {2, 1}}
+    };
+    using Evaluation = std::tuple<AgentId, AgentCord, bool>;
+    std::vector<Evaluation> evaluated;
+    CSP csp(
+        [&evaluated](const Map&, const std::vector<Agent>& group,
+                     const Agent& candidate, bool is_staying) -> int64_t {
+            EXPECT_EQ(group.size(), 2);
+            evaluated.emplace_back(candidate.id, candidate.position, is_staying);
+            return 0;
+        },
+        [] { return false; }
+    );
+
+    const auto updated = processGroup(csp, agents, map);
+
+    ASSERT_EQ(updated.size(), 2);
+    const std::vector<Evaluation> expected = {
+        {agents[0].id, {0, 0}, true},
+        {agents[0].id, {1, 0}, false},
+        {agents[0].id, {0, 1}, false},
+        {agents[1].id, {1, 0}, true},
+        {agents[1].id, {2, 0}, false},
+        {agents[1].id, {0, 0}, false},
+        {agents[1].id, {1, 1}, false}
+    };
+    EXPECT_EQ(evaluated, expected);
 }
 
 TEST_F(CSPTest, AgentsMovesTowardsTheGoal) {
@@ -1673,6 +1736,43 @@ TEST(CSPRecoveryTest, RunsFullMapfAfterThreeFailedRecalculations) {
     EXPECT_NE(output.find("Local full MAPF recovery: 2 agents"), std::string::npos);
     EXPECT_TRUE(Validator::validate(map, scenarios, paths).first);
     for (const auto& pos : paths[2].getPath()) EXPECT_EQ(pos, AgentCord(0, 2));
+}
+
+TEST(CSPRecoveryTest, InterruptionDuringPlanKeepsCompletedRecoveryStep) {
+    const auto map = recoveryCycleMap();
+    const std::vector<Scenario> scenarios = {
+        {.startX = 2, .startY = 1, .goalX = 3, .goalY = 1},
+        {.startX = 3, .startY = 1, .goalX = 2, .goalY = 1},
+        {.startX = 0, .startY = 2, .goalX = 0, .goalY = 2}
+    };
+    const auto fitness = [](const Map&, const std::vector<Agent>&, const Agent&,
+                            bool staying) -> int64_t {
+        return staying ? 0 : 100;
+    };
+    std::ostringstream output;
+    CSP csp(fitness, [&output] {
+        return output.str().find("agents at goal (local recovery)") != std::string::npos;
+    });
+    csp.setRecoveryDistance(std::make_shared<RecoveryDistance>(Fitness::manhattanDistance), 4, true);
+    csp.setFullMapfEnabled(true);
+
+    std::vector<AgentPath> paths;
+    {
+        struct RestoreOutput {
+            std::streambuf* previous;
+            ~RestoreOutput() { std::cout.rdbuf(previous); }
+        } restore{std::cout.rdbuf(output.rdbuf())};
+
+        paths = csp.resolve(map, scenarios);
+    }
+
+    ASSERT_EQ(paths.size(), scenarios.size());
+    ASSERT_NE(output.str().find("agents at goal (local recovery)"), std::string::npos);
+    EXPECT_EQ(paths[0].getLength(), 14);
+    EXPECT_EQ(paths[1].getLength(), 14);
+    EXPECT_EQ(paths[2].getLength(), 14);
+    EXPECT_TRUE(Validator::validatePartial(map, scenarios, paths).first);
+    EXPECT_FALSE(Validator::validate(map, scenarios, paths).first);
 }
 
 TEST(CSPRecoveryTest, MinimizeExecutesProgressWithGoalOutsideRegion) {

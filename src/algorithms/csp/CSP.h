@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 
@@ -22,6 +23,7 @@
 #include "algorithms/Algorithm.h"
 
 class CSPTest;
+class RecoveryProgress;
 
 class CSP : public Algorithm {
 private:
@@ -102,6 +104,23 @@ private:
     std::vector<AgentType> processGroupTyped(
         const Group<AgentType>& group,
         const Map& map
+    );
+
+    template<typename AgentType, bool PreventImmediateReturn>
+    class RecoveryRunner;
+
+    template<typename AgentType, bool PreventImmediateReturn>
+    void runRecovery(
+        const Map& map,
+        std::map<AgentCord, AgentType>& agents,
+        std::map<AgentCord, std::size_t>& agent_indices,
+        std::vector<std::vector<AgentCord>>& paths,
+        RecoveryProgress& progress,
+        std::size_t& iteration,
+        std::size_t& unsuccessful_replans,
+        std::size_t& full_mapf_calls,
+        std::mt19937& recovery_random,
+        bool& iteration_interrupted
     );
 
     template<typename AgentType, bool PreventImmediateReturn = false>

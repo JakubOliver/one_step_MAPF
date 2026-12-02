@@ -8,6 +8,10 @@ goals or the run is interrupted. The separate priority-planning algorithm
 provides a baseline. This page describes the implementation on the main branch;
 the :doc:`research diary <research-progress>` follows how it developed.
 
+The CSP implementation separates the run loop, group solver, candidate
+evaluation, corridor decisions and recovery orchestration. Template
+implementations live in internal headers so the agent variants can share them.
+
 .. graphviz::
 
    digraph iteration {
