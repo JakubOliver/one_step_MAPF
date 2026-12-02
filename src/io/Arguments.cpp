@@ -1,196 +1,16 @@
 #include "io/Arguments.h"
 
+#include "io/ArgumentsJson.h"
 #include "io/Exporter.h"
 
 #include <argparse/argparse.hpp>
-#include <nlohmann/json.hpp>
-#include <fstream>
+
 #include <filesystem>
-#include <climits>
-#include <cstdint>
 #include <iostream>
-#include <set>
-#include <vector>
 #include <stdexcept>
+#include <vector>
 
 namespace io {
-
-namespace {
-
-using json = nlohmann::json;
-
-// JSON names match the corresponding command-line names, without the leading dashes.
-const std::vector<std::string> string_options = {
-    "algorithm", "fitness", "distance", "heatmap", "agents-corridor-decision",
-    "full-mapf-region", "full-mapf-objective", "output"
-};
-const std::vector<std::string> integer_options = {
-    "replan-stagnation-steps", "full-mapf-horizon", "memory-size", "memory-penalty"
-};
-const std::vector<std::string> boolean_options = {
-    "replan-all-agents", "full-mapf-enabled", "prevent-immediate-return", "visualize", "validate"
-};
-
-std::vector<std::string> jsonArguments(const std::string& path) {
-    std::ifstream input(path);
-    if (!input) {
-        throw std::runtime_error("Cannot open parameters file: " + path);
-    }
-
-    const auto config = json::parse(input);
-    if (!config.is_object()) {
-        throw std::invalid_argument("Parameters JSON must be an object");
-    }
-
-    std::set<std::string> known = {"map", "scenario"};
-    known.insert(string_options.begin(), string_options.end());
-    known.insert(integer_options.begin(), integer_options.end());
-    known.insert(boolean_options.begin(), boolean_options.end());
-
-    for (auto it = config.begin(); it != config.end(); ++it) {
-        if (!known.contains(it.key())) {
-            throw std::invalid_argument("Unknown JSON parameter: " + it.key());
-        }
-    }
-
-    for (const auto* key : {"map", "scenario"}) {
-        if (
-            !config.contains(key) || 
-            !config[key].is_string() ||
-            config[key].get<std::string>().empty()
-        ) {
-            throw std::invalid_argument(
-                std::string("JSON parameter must be a non-empty string: ") + key
-            );
-        }
-    }
-
-    std::vector<std::string> args = {
-        "MAPF", config["map"].get<std::string>(),
-        config["scenario"].get<std::string>()
-    };
-
-    for (const auto& key : string_options) {
-        if (config.contains(key)) {
-            if (!config[key].is_string()) {
-                throw std::invalid_argument("JSON parameter must be a string: " + key);
-            }
-
-            args.push_back("--" + key);
-            args.push_back(config[key].get<std::string>());
-        }
-    }
-
-    for (const auto& key : integer_options) {
-        if (config.contains(key)) {
-            if (!config[key].is_number_integer() ||
-                (config[key].is_number_unsigned() && config[key].get<std::uint64_t>() > INT_MAX) ||
-                (!config[key].is_number_unsigned() &&
-                    (config[key].get<std::int64_t>() < INT_MIN ||
-                    config[key].get<std::int64_t>() > INT_MAX)
-                )) {
-                throw std::invalid_argument("JSON parameter must be an integer in range: " + key);
-            }
-
-            args.push_back("--" + key);
-            args.push_back(std::to_string(config[key].get<int>()));
-        }
-    }
-
-    for (const auto& key : boolean_options) {
-        if (config.contains(key)) {
-            if (!config[key].is_boolean()) {
-                throw std::invalid_argument("JSON parameter must be a boolean: " + key);
-            }
-
-            if (config[key].get<bool>()) {
-                args.push_back("--" + key);
-            }
-        }
-    }
-
-    return args;
-}
-
-void exportArguments(const Arguments& args, const std::string& path) {
-    const json config = {
-        {"map", args.map_file}, {"scenario", args.scenario_file},
-        {"algorithm", args.algorithm}, {"fitness", args.fitness}, {"distance", args.distance},
-        {"heatmap", args.heatmap}, {"agents-corridor-decision", args.agents_corridor_decision},
-        {"replan-stagnation-steps", args.replan_stagnation_steps},
-        {"replan-all-agents", args.replan_all_agents},
-        {"full-mapf-enabled", args.full_mapf_enabled},
-        {"full-mapf-region", args.full_mapf_region},
-        {"full-mapf-objective", args.full_mapf_objective},
-        {"full-mapf-horizon", args.full_mapf_horizon}, {"memory-size", args.memory_size},
-        {"memory-penalty", args.memory_penalty},
-        {"prevent-immediate-return", args.prevent_immediate_return}, {"visualize", args.visualize},
-        {"output", args.output_file}, {"validate", args.validate}
-    };
-
-    std::ofstream output(path, std::ios::out | std::ios::noreplace);
-    if (!output) {
-        throw std::runtime_error("Cannot create parameters file (it may already exist): " + path);
-    }
-
-    output << config.dump(2) << '\n';
-    output.close();
-    if (!output) {
-        throw std::runtime_error("Cannot write parameters file: " + path);
-    }
-}
-
-} // namespace
-
-void validateArguments(const Arguments& args) {
-    if (args.algorithm != "PriorityPlanning" && args.algorithm != "CSP") {
-        throw std::invalid_argument("Unknown algorithm: " + args.algorithm);
-    }
-    if (!args.heatmap.empty() && args.heatmap != "ants") {
-        throw std::invalid_argument("Unknown heatmap: " + args.heatmap);
-    }
-    if (!args.heatmap.empty() && args.algorithm != "CSP") {
-        throw std::invalid_argument("--heatmap is only supported with --algorithm CSP");
-    }
-    if (args.full_mapf_enabled && args.algorithm != "CSP") {
-        throw std::invalid_argument("--full-mapf-enabled is only supported with --algorithm CSP");
-    }
-    if (args.full_mapf_region != "two-cycles" && args.full_mapf_region != "growing-radius") {
-        throw std::invalid_argument("Unknown full MAPF region: " + args.full_mapf_region);
-    }
-    if (args.full_mapf_objective != "goal" && args.full_mapf_objective != "minimize" &&
-        args.full_mapf_objective != "minimaze") {
-        throw std::invalid_argument("Unknown full MAPF objective: " + args.full_mapf_objective);
-    }
-    if (args.full_mapf_horizon < 0) {
-        throw std::invalid_argument("Full MAPF horizon must be non-negative");
-    }
-    if (args.algorithm != "CSP") {
-        return;
-    }
-    if (!std::set<std::string>{"manhattan", "sqrt", "squared", "piecewise", "log", "random",
-                               "shortest-path"}.contains(args.fitness)) {
-        throw std::invalid_argument("Unknown CSP fitness: " + args.fitness);
-    }
-    if (args.fitness != "shortest-path" &&
-        !std::set<std::string>{"manhattan", "shortest-path", "lazy-bfs", "lazy-astar", "astar",
-                               "lazy-jps"}.contains(args.distance)) {
-        throw std::invalid_argument("Unknown CSP distance: " + args.distance);
-    }
-    if (!std::set<std::string>{"", "whole-majority", "edge-outward"}.contains(
-        args.agents_corridor_decision
-    )) {
-        throw std::invalid_argument("Unknown CSP corridor decision: " +
-            args.agents_corridor_decision);
-    }
-    if (args.memory_size < 0 || args.memory_penalty <= 0) {
-        throw std::invalid_argument(
-            "Memory size must be non-negative and memory penalty must be positive");
-    }
-    if (args.replan_stagnation_steps <= 0) {
-        throw std::invalid_argument("Replanning stagnation threshold must be positive");
-    }
-}
 
 std::optional<Arguments> parseArguments(
     int argc,
@@ -320,7 +140,7 @@ std::optional<Arguments> parseArguments(
                 );
             }
 
-            cli = jsonArguments(*parameters_path);
+            cli = detail::jsonArguments(*parameters_path);
         }
 
         std::vector<char*> parsed_argv;
@@ -364,7 +184,7 @@ std::optional<Arguments> parseArguments(
                 throw std::invalid_argument(
                     "Parameters export and agent output must use different files");
             }
-            exportArguments(result, *export_path);
+            detail::exportArguments(result, *export_path);
         }
         return result;
     } catch (const std::exception& err) {
