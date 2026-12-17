@@ -46,10 +46,10 @@ Map InputLoader::loadMap(const std::string& fileName) {
         ) {
             char c = line[column];
 
-            // Add support for also other types of walls
-            if (c == 'T') {
+            //TODO: somewhere I fould that to some degree W is also walkable, needs to be checked
+            if (c == 'T' or c == '@' or c == 'O' or c == 'W') {
                 mapData[AgentCord{column, row}] = true;
-            } else {
+            } else { // c == '.' or c == 'G' or c == 'S' 
                 mapData[AgentCord{column, row}] = false;
             }
         }
