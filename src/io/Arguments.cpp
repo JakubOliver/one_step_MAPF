@@ -58,6 +58,9 @@ std::optional<Arguments> parseArguments(
     program.add_argument("--full-mapf-region")
         .default_value("two-cycles")
         .help("Full MAPF region: two-cycles or growing-radius");
+    program.add_argument("--full-mapf-scheduling")
+        .default_value("sequential")
+        .help("Full MAPF scheduling: sequential or greedy");
     program.add_argument("--full-mapf-objective")
         .default_value("goal")
         .help("Full MAPF objective: goal or minimize");
@@ -168,6 +171,7 @@ std::optional<Arguments> parseArguments(
             .replan_all_agents = program.get<bool>("--replan-all-agents"),
             .full_mapf_enabled = program.get<bool>("--full-mapf-enabled"),
             .full_mapf_region = program.get<std::string>("--full-mapf-region"),
+            .full_mapf_scheduling = program.get<std::string>("--full-mapf-scheduling"),
             .full_mapf_objective = program.get<std::string>("--full-mapf-objective"),
             .full_mapf_horizon = program.get<int>("--full-mapf-horizon"),
             .memory_size = program.get<int>("--memory-size"),

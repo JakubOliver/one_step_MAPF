@@ -67,6 +67,7 @@ public:
         bool all_agents = false
     );
     void setFullMapfEnabled(bool enabled) { full_mapf_enabled = enabled; }
+    void setFullMapfGreedyScheduling(bool enabled) { full_mapf_greedy_scheduling = enabled; }
     void setFullMapfRegion(FullMapfRecovery::RegionStrategy strategy) {
         full_mapf_region = strategy;
     }
@@ -90,6 +91,7 @@ private:
     std::size_t recovery_steps = 10;
     bool recovery_all_agents = false;
     bool full_mapf_enabled = false;
+    bool full_mapf_greedy_scheduling = false;
     FullMapfRecovery::RegionStrategy full_mapf_region = FullMapfRecovery::RegionStrategy::TwoCycles;
     FullMapfRecovery::Objective full_mapf_objective = FullMapfRecovery::Objective::Goal;
     std::size_t full_mapf_horizon = 0;

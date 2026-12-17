@@ -22,6 +22,9 @@ void validateArguments(const Arguments& args) {
     if (args.full_mapf_region != "two-cycles" && args.full_mapf_region != "growing-radius") {
         throw std::invalid_argument("Unknown full MAPF region: " + args.full_mapf_region);
     }
+    if (args.full_mapf_scheduling != "sequential" && args.full_mapf_scheduling != "greedy") {
+        throw std::invalid_argument("Unknown full MAPF scheduling: " + args.full_mapf_scheduling);
+    }
     if (args.full_mapf_objective != "goal" && args.full_mapf_objective != "minimize" &&
         args.full_mapf_objective != "minimaze") {
         throw std::invalid_argument("Unknown full MAPF objective: " + args.full_mapf_objective);

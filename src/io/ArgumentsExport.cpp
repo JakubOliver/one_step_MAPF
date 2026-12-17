@@ -18,6 +18,7 @@ void exportArguments(const Arguments& args, const std::string& path) {
         {"replan-all-agents", args.replan_all_agents},
         {"full-mapf-enabled", args.full_mapf_enabled},
         {"full-mapf-region", args.full_mapf_region},
+        {"full-mapf-scheduling", args.full_mapf_scheduling},
         {"full-mapf-objective", args.full_mapf_objective},
         {"full-mapf-horizon", args.full_mapf_horizon}, {"memory-size", args.memory_size},
         {"memory-penalty", args.memory_penalty},
