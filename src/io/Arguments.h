@@ -18,6 +18,7 @@ struct Arguments {
     bool replan_all_agents;
     bool full_mapf_enabled;
     std::string full_mapf_region;
+    std::string full_mapf_scheduling;
     std::string full_mapf_objective;
     int full_mapf_horizon;
     int memory_size;

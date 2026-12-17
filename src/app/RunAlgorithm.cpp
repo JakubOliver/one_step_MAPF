@@ -101,6 +101,7 @@ std::vector<AgentPath> runAlgorithm(
             arguments.replan_all_agents
         );
         solver.setFullMapfEnabled(arguments.full_mapf_enabled);
+        solver.setFullMapfGreedyScheduling(arguments.full_mapf_scheduling == "greedy");
         solver.setFullMapfRegion(region);
         solver.setFullMapfObjective(objective);
         solver.setFullMapfHorizon(static_cast<std::size_t>(arguments.full_mapf_horizon));
@@ -128,6 +129,7 @@ std::vector<AgentPath> runAlgorithm(
         arguments.replan_all_agents
     );
     solver.setFullMapfEnabled(arguments.full_mapf_enabled);
+    solver.setFullMapfGreedyScheduling(arguments.full_mapf_scheduling == "greedy");
     solver.setFullMapfRegion(region);
     solver.setFullMapfObjective(objective);
     solver.setFullMapfHorizon(static_cast<std::size_t>(arguments.full_mapf_horizon));

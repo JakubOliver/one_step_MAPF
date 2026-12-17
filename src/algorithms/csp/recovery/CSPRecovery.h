@@ -3,6 +3,7 @@
 
 #include "algorithms/csp/CSP.h"
 #include "algorithms/csp/recovery/RecoveryProgress.h"
+#include "algorithms/csp/recovery/full_mapf/FullMapfRegionSolver.h"
 
 #include <algorithm>
 #include <iostream>
@@ -118,49 +119,93 @@ private:
         auto candidates = selectCandidates(current_agents);
         std::set<AgentId> scheduled(candidates.begin(), candidates.end());
 
-        for (std::size_t i = 0; i < candidates.size(); ++i) {
-            const auto candidate = candidates[i];
-            if (csp.interruption_requested()) {
-                return true;
-            }
+        while (!candidates.empty()) {
+            FullMapfRecovery::Region occupied;
+            FullMapfRecovery::Plan batch;
+            std::vector<AgentId> deferred;
 
-            if (progress.stableAtGoal(candidate) || std::all_of(
-                agents.begin(), agents.end(),
-                [](const auto& entry) { return entry.second.isAtGoal(); }
-            )) {
-                continue;
-            }
-
-            bool interrupted = false;
-            const auto plan = tryCandidate(candidate, i + 1, candidates.size(), interrupted);
-            if (interrupted) {
-                return true;
-            }
-
-            if (!plan) {
-                std::cout << "Local full MAPF recovery found no plan for candidate "
-                          << candidate << " within its limits\n";
-                continue;
-            }
-
-            if (executePlan(*plan)) {
-                return true;
-            }
-
-            for (const auto& [position, agent] : agents) {
-                if (!progress.stableAtGoal(agent.id) && scheduled.insert(agent.id).second) {
-                    candidates.push_back(agent.id);
+            for (std::size_t i = 0; i < candidates.size(); ++i) {
+                const auto candidate = candidates[i];
+                if (csp.interruption_requested()) {
+                    return true;
                 }
+
+                // TODO: is this necessary, when we select candidates
+                if (progress.stableAtGoal(candidate) || batch.contains(candidate) || std::all_of(
+                    agents.begin(), agents.end(),
+                    [](const auto& entry) { return entry.second.isAtGoal(); }
+                )) {
+                    continue;
+                }
+
+                bool interrupted = false;
+                bool overlaps = false;
+
+                const auto plan = tryCandidate(
+                    candidate, 
+                    i + 1,
+                    candidates.size(),
+                    occupied, 
+                    overlaps, 
+                    interrupted
+                );
+
+                if (interrupted) {
+                    return true;
+                }
+
+                if (overlaps) {
+                    deferred.push_back(candidate);
+                    continue;
+                }
+
+                if (!plan) {
+                    std::cout << "Local full MAPF recovery found no plan for candidate "
+                              << candidate << " within its limits\n";
+                    continue;
+                }
+
+                if (csp.full_mapf_greedy_scheduling) {
+                    batch.insert(plan->begin(), plan->end());
+                    continue;
+                }
+
+                if (executePlan(*plan)) {
+                    return true;
+                }
+
+                appendNewCandidates(candidates, scheduled);
             }
+
+            if (batch.empty()) {
+                break;
+            }
+
+            if (executePlan(batch)) {
+                return true;
+            }
+
+            candidates = std::move(deferred);
+            appendNewCandidates(candidates, scheduled);
         }
 
         return false;
+    }
+
+    void appendNewCandidates(std::vector<AgentId>& candidates, std::set<AgentId>& scheduled) {
+        for (const auto& [position, agent] : agents) {
+            if (!progress.stableAtGoal(agent.id) && scheduled.insert(agent.id).second) {
+                candidates.push_back(agent.id);
+            }
+        }
     }
 
     std::optional<FullMapfRecovery::Plan> tryCandidate(
         AgentId candidate,
         std::size_t candidate_number,
         std::size_t candidate_count,
+        FullMapfRecovery::Region& occupied,
+        bool& overlaps,
         bool& interrupted
     ) {
         const auto current_agents = snapshot();
@@ -176,7 +221,6 @@ private:
             }
         }
 
-        const std::set<AgentId> eligible{candidate};
         std::cout << "Local full MAPF: checking candidate " << candidate_number
                   << '/' << candidate_count << " (agent " << candidate << ")\n" << std::flush;
 
@@ -185,16 +229,82 @@ private:
             : (csp.full_mapf_objective == FullMapfRecovery::Objective::Minimize
                 ? std::optional<std::size_t>(16) : std::nullopt);
 
-        return FullMapfRecovery::solve(
-            map, current_agents, forbidden_first_moves, PreventImmediateReturn,
-            csp.interruption_requested, horizon, csp.full_mapf_region, full_mapf_calls,
-            &std::cout, &interrupted, &eligible, &random, csp.full_mapf_objective,
-            csp.full_mapf_fitness ? &*csp.full_mapf_fitness : &csp.fitness
+        if (!csp.full_mapf_greedy_scheduling) {
+            const std::set<AgentId> eligible{candidate};
+            return FullMapfRecovery::solve(
+                map, 
+                current_agents, 
+                forbidden_first_moves, 
+                PreventImmediateReturn,
+                csp.interruption_requested, 
+                horizon, 
+                csp.full_mapf_region, 
+                full_mapf_calls,
+                &std::cout, 
+                &interrupted, 
+                &eligible, 
+                &random, 
+                csp.full_mapf_objective,
+                csp.full_mapf_fitness ? &*csp.full_mapf_fitness : &csp.fitness
+            );
+        }
+
+        const auto agent = std::find_if(
+            current_agents.begin(), current_agents.end(),
+            [candidate](const Agent& value) { return value.id == candidate; }
         );
+
+        if (agent == current_agents.end()) {
+            return std::nullopt;
+        }
+
+        const auto region = FullMapfRecovery::selectRegion(
+            map, 
+            agent->position, 
+            csp.full_mapf_region, 
+            full_mapf_calls
+        );
+
+        if (!region) {
+            return std::nullopt;
+        }
+
+        overlaps = std::any_of(
+            region->begin(), region->end(),
+            [&occupied](const auto& cell) { return occupied.contains(cell); }
+        );
+        
+        if (overlaps) {
+            return std::nullopt;
+        }
+
+        auto plan = FullMapfRecovery::detail::solveRegion(
+            map, 
+            current_agents, 
+            *region, 
+            forbidden_first_moves, 
+            PreventImmediateReturn, 
+            horizon,
+            csp.full_mapf_region, 
+            csp.full_mapf_objective,
+            csp.full_mapf_fitness ? &*csp.full_mapf_fitness : &csp.fitness,
+            csp.interruption_requested, 
+            &std::cout, 
+            &interrupted
+        );
+
+        if (plan) {
+            occupied.insert(region->begin(), region->end());
+        }
+
+        return plan;
     }
 
     bool executePlan(const FullMapfRecovery::Plan& plan) {
-        const auto plan_steps = plan.begin()->second.size() - 1;
+        std::size_t plan_steps = 0;
+        for (const auto& [id, path] : plan) {
+            plan_steps = std::max(plan_steps, path.size() - 1);
+        }
         std::cout << "Local full MAPF recovery: " << plan.size() << " agents, "
                   << plan_steps << " steps\n";
         csp.recovery->clear();
@@ -217,7 +327,7 @@ private:
             auto next_agent = agent;
 
             const auto planned = plan.find(agent.id);
-            const auto next = planned == plan.end() ? position : planned->second[step];
+            const auto next = planned == plan.end() ? position : planned->second[std::min(step, planned->second.size() - 1)];
 
             if constexpr (std::is_same_v<AgentType, MemoryAgent>) {
                 next_agent.moveTo(next);

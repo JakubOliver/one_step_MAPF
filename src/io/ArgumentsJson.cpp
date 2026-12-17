@@ -17,7 +17,7 @@ using json = nlohmann::json;
 // JSON names match the corresponding command-line names, without the leading dashes.
 const std::vector<std::string> string_options = {
     "algorithm", "fitness", "distance", "heatmap", "agents-corridor-decision",
-    "full-mapf-region", "full-mapf-objective", "output"
+    "full-mapf-region", "full-mapf-scheduling", "full-mapf-objective", "output"
 };
 const std::vector<std::string> integer_options = {
     "replan-stagnation-steps", "full-mapf-horizon", "memory-size", "memory-penalty"
